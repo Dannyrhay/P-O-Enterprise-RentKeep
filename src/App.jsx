@@ -65,6 +65,7 @@ import {
   savePreferences,
   setupSteps,
 } from "./onboarding/setup.js";
+import DeviceReminders from "./reminders/DeviceReminders";
 import { date, money } from "./format.js";
 import { forms } from "./formCopy.js";
 import {
@@ -194,6 +195,9 @@ export default function App({ live = null }) {
   const canEnableDevice = !!(
     live?.initial.actor.notify && live.initial.delivery.push
   );
+  const canTestReminders =
+    canEnableDevice ||
+    !!(live?.initial.actor.notify && live.initial.delivery.email);
   const [preferences, setPreferences] = useState(() => readPreferences(person));
   useEffect(() => {
     if (!live || modal || page === "settings") return;
@@ -758,27 +762,20 @@ export default function App({ live = null }) {
                 </div>
                 <Notice>
                   {live
-                    ? "After you turn reminders on, check that each person really receives them."
+                    ? "After you turn reminders on, each person should send themselves a test."
                     : "Demo preferences only. In-app reminders remain available."}
                 </Notice>
-                {canEnableDevice && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={async () => {
-                      try {
-                        await live.registerDevice(
-                          live.initial.delivery.publicKey,
-                        );
-                        remember({ deviceEnabled: true });
-                        toast.success("Reminders are on for this device");
-                      } catch (e) {
-                        toast.error(e.message);
-                      }
+                {canTestReminders && (
+                  <DeviceReminders
+                    canEnable={canEnableDevice}
+                    onEnable={async () => {
+                      await live.registerDevice(
+                        live.initial.delivery.publicKey,
+                      );
+                      remember({ deviceEnabled: true });
                     }}
-                  >
-                    Enable reminders on this device
-                  </Button>
+                    onTest={() => live.api("test-reminder", {})}
+                  />
                 )}
                 <p className="form-note">
                   Reminders go to administrators only. Tenants are never sent

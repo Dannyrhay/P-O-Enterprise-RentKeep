@@ -95,6 +95,7 @@ export function createApp({
               "/api/workspace",
               "/api/activity",
               "/api/device",
+              "/api/test-reminder",
               "/api/commands",
             ].includes(path)
           ) {
