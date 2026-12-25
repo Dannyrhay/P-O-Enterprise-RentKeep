@@ -7,7 +7,7 @@
 }
 .income {
   --bar: #6fb08d;
-  --bar-selected: #e3f5e8;
+  --bar-selected: var(--gold);
   display: flex;
   flex-direction: column;
   padding: 28px 30px 20px;

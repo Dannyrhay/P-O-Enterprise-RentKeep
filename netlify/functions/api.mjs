@@ -4,6 +4,7 @@ import {
   authenticate,
   database,
 } from "../../backend/runtime.js";
+import { listActivity } from "../../backend/activity.js";
 import { snapshot, writeCommand } from "../../backend/store.js";
 import { validateSubscription } from "../../backend/notifications.js";
 const json = (data, status = 200) =>
@@ -48,6 +49,10 @@ export async function handleApi(
           publicKey: process.env.VAPID_PUBLIC_KEY || "",
         },
       });
+    }
+    if (req.method === "GET" && path === "activity") {
+      db = await getDatabase().connect();
+      return json({ entries: await listActivity(db, admins) });
     }
     if (req.method !== "POST" || !["commands", "device"].includes(path))
       return json({ error: "Unknown operation." }, 404);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import App from "./App";
+import SignIn from "./SignIn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { subscribeDevice } from "./subscribeDevice";
@@ -65,17 +66,11 @@ export default function RailwayWorkspace() {
       />
     );
   return (
-    <main className="max-w-sm mx-auto px-5 py-20">
-      <p className="eyebrow">P&O ENTERPRISE</p>
-      <h1 className="page-title">RentKeep</h1>
-      <p className="page-description mb-6">
-        Sign in to your shared rental records.
-      </p>
-      {message && (
-        <p className="notice mb-5" role="alert">
-          {message}
-        </p>
-      )}
+    <SignIn
+      title="Sign in"
+      description="Use your administrator email and your private key."
+      message={message}
+    >
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -109,10 +104,10 @@ export default function RailwayWorkspace() {
             required
           />
         </label>
-        <Button disabled={busy}>
+        <Button size="lg" className="w-full" disabled={busy}>
           {busy ? "Opening workspace…" : "Sign in"}
         </Button>
       </form>
-    </main>
+    </SignIn>
   );
 }

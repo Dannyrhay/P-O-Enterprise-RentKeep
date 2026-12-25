@@ -1,0 +1,39 @@
+/* Recent changes */
+.activity-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.activity-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 13px 23px;
+  border-bottom: 1px solid #e9eee9;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.activity-list li:last-child {
+  border-bottom: 0;
+}
+.activity-list strong {
+  font-weight: 600;
+}
+.activity-list time {
+  flex-shrink: 0;
+}
+.activity-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 23px;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .activity-list li {
+    flex-direction: column;
+    padding: 12px 18px;
+  }
+}

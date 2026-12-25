@@ -93,6 +93,7 @@ export function createApp({
               "/api/login",
               "/api/logout",
               "/api/workspace",
+              "/api/activity",
               "/api/device",
               "/api/commands",
             ].includes(path)

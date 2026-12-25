@@ -40,7 +40,7 @@ el("verify").onclick = async () => {
   el("hash").value = Array.from(new Uint8Array(digest), (v) =>
     v.toString(16).padStart(2, "0"),
   ).join("");
-  msg("Verification hash ready. Share the hash, never the private key.");
+  msg("Access code ready. Send the code, never the key.");
 };
 el("save").onclick = async () => {
   if (!valid()) return;
