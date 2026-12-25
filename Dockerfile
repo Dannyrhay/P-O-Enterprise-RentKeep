@@ -16,4 +16,6 @@ COPY src/domain.js ./src/domain.js
 COPY scripts ./scripts
 COPY railway-server.mjs ./
 USER node
-CMD ["node","railway-server.mjs"]
+# Updates the database first. The app starts even if that fails, so an outage does
+# not keep it down; /healthz still rejects a deployment with an outdated schema.
+CMD ["sh","-c","node scripts/migrate.mjs; exec node railway-server.mjs"]

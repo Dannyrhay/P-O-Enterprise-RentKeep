@@ -77,5 +77,28 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --tag rentkeep .
-      # Catches server files that the Dockerfile forgets to copy.
-      - run: docker run --rm rentkeep node -e "await import('/app/railway-server.mjs')"
+      # Starts the app before its database, as happens when Railway wakes both.
+      - name: Start the image and wait until it is healthy
+        env:
+          DATABASE_URL: postgresql://postgres:ci-only@postgres.railway.internal:5432/postgres
+        run: |
+          docker pull --quiet postgres:18
+          docker network create ci
+          docker run --detach --name app --network ci --publish 8080:8080 \
+            --env DATABASE_URL --env DATABASE_SSL=railway-private \
+            --env PUBLIC_ORIGIN=https://rentkeep.example.test \
+            --env ADMIN_EMAILS=one@example.test \
+            --env ADMIN_KEY_HASHES="{\"one@example.test\":\"$(printf 'a%.0s' {1..64})\"}" \
+            rentkeep
+          sleep 5
+          docker run --detach --name db --network ci \
+            --network-alias postgres.railway.internal \
+            --env POSTGRES_PASSWORD=ci-only postgres:18
+          for _ in $(seq 60); do
+            if curl --fail --silent http://localhost:8080/healthz; then break; fi
+            sleep 1
+          done
+          sleep 3
+          docker logs app
+          curl --fail --silent --show-error http://localhost:8080/healthz
+          if docker logs app 2>&1 | grep "Reminder check failed"; then exit 1; fi
