@@ -21,6 +21,7 @@ import {
   Smartphone,
   Info,
   Check,
+  CircleHelp,
   FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -57,8 +58,13 @@ import Overview from "./overview/Overview";
 import Payments, { InvoiceList } from "./payments/Payments";
 import UnitCard, { ContactButtons } from "./units/UnitCard";
 import BrandMark from "./components/BrandMark";
+import GuidedTour from "./onboarding/GuidedTour";
 import { Welcome } from "./onboarding/Onboarding";
-import { readPreferences, savePreferences } from "./onboarding/setup.js";
+import {
+  readPreferences,
+  savePreferences,
+  setupSteps,
+} from "./onboarding/setup.js";
 import { date, money } from "./format.js";
 import { forms } from "./formCopy.js";
 import {
@@ -183,6 +189,7 @@ export default function App({ live = null }) {
   const [error, setError] = useState("");
   const [invoiceStatus, setInvoiceStatus] = useState("all");
   const [invoiceTenant, setInvoiceTenant] = useState("");
+  const [touring, setTouring] = useState(false);
   const person = live?.initial.actor.name ?? "demo";
   const canEnableDevice = !!(
     live?.initial.actor.notify && live.initial.delivery.push
@@ -281,6 +288,15 @@ export default function App({ live = null }) {
     savePreferences(person, { ...readPreferences(person), ...changes });
     setPreferences((latest) => ({ ...latest, ...changes }));
   }
+  function startTour() {
+    navigate("overview");
+    setTouring(true);
+  }
+  function endTour(finishedStep) {
+    setTouring(false);
+    navigate("overview");
+    if (finishedStep === "checklist" && !state.rooms.length) show("room");
+  }
   function startStep(step) {
     if (step === "unit") return show("room");
     if (step === "tenant") return show("tenancy");
@@ -353,7 +369,7 @@ export default function App({ live = null }) {
           title="Locations & tenants"
           description="Every unit, who rents it and when the tenancy ends."
         >
-          <Button onClick={() => show("room")}>
+          <Button data-tour="add-unit" onClick={() => show("room")}>
             <Plus />
             Add unit
           </Button>
@@ -579,6 +595,7 @@ export default function App({ live = null }) {
         </Notice>
         <Surface
           className="mt-6"
+          data-tour="renewals"
           title="Ready for review"
           action={<Pill tone="amber">{alerts.length} tenancies</Pill>}
         >
@@ -835,8 +852,12 @@ export default function App({ live = null }) {
         <Surface className="mt-7" title="Getting started">
           <div className="p-6">
             <p className="form-note mb-5">
-              See the welcome message and the set-up steps on Overview again.
+              Take the tour of the main pages, or see the welcome message and
+              the set-up steps on Overview again.
             </p>
+            <Button className="mr-3 mb-3" onClick={startTour}>
+              Take the tour
+            </Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -1367,6 +1388,7 @@ export default function App({ live = null }) {
           {nav.map(([k, Icon, label]) => (
             <button
               key={k}
+              data-tour-menu={k}
               className={"nav-item " + (page === k ? "active" : "")}
               onClick={() => navigate(k)}
               aria-current={page === k ? "page" : undefined}
@@ -1418,7 +1440,7 @@ export default function App({ live = null }) {
               {nav.find((n) => n[0] === page)[2]}
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <span className="desktop-only text-sm text-muted-foreground">
               {date(today())}
             </span>
@@ -1432,6 +1454,17 @@ export default function App({ live = null }) {
                 Sign out
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Take the tour"
+              title="Take the tour"
+              data-tour-start
+              onClick={startTour}
+              className="size-8"
+            >
+              <CircleHelp className="size-4" />
+            </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -1496,6 +1529,7 @@ export default function App({ live = null }) {
         {nav.map(([k, Icon, label]) => (
           <button
             key={k}
+            data-tour-menu={k}
             className={page === k ? "active" : ""}
             aria-current={page === k ? "page" : undefined}
             onClick={() => navigate(k)}
@@ -1509,11 +1543,27 @@ export default function App({ live = null }) {
         open={!preferences.welcomed && !modal}
         name={preferences.name}
         isNew={!state.rooms.length}
-        onFinish={({ name, start }) => {
+        onFinish={({ name, next }) => {
           remember({ welcomed: true, name });
-          if (start && !state.rooms.length) show("room");
+          if (next === "tour") startTour();
+          if (next === "unit") show("room");
         }}
       />
+      {touring && (
+        <GuidedTour
+          options={{
+            isNew: !state.rooms.length,
+            months: state.settings.months,
+            showsChecklist:
+              !preferences.hidden &&
+              setupSteps(state, preferences, canEnableDevice).some(
+                (s) => !s.done,
+              ),
+          }}
+          onNavigate={navigate}
+          onEnd={endTour}
+        />
+      )}
       <Dialog
         open={!!modal}
         onOpenChange={(open) => {

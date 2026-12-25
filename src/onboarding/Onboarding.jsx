@@ -10,14 +10,14 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "../components/workspace";
 
-/** @param {{ open: boolean, name?: string, isNew: boolean, onFinish: (result: { name: string, start: boolean }) => void }} props */
+/** @param {{ open: boolean, name?: string, isNew: boolean, onFinish: (result: { name: string, next?: "tour" | "unit" }) => void }} props */
 export function Welcome({ open, name = "", isNew, onFinish }) {
-  const finish = (form, start) =>
-    onFinish({ name: new FormData(form).get("name").trim(), start });
+  const finish = (form, next) =>
+    onFinish({ name: new FormData(form).get("name").trim(), next });
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => !next && onFinish({ name, start: false })}
+      onOpenChange={(next) => !next && onFinish({ name })}
     >
       <DialogContent className="sm:max-w-[480px] max-h-[90dvh] overflow-y-auto p-6 sm:p-8 gap-6">
         <DialogHeader className="text-left">
@@ -25,15 +25,15 @@ export function Welcome({ open, name = "", isNew, onFinish }) {
             Welcome to RentKeep
           </DialogTitle>
           <DialogDescription className="text-[15px] leading-6">
-            {isNew
-              ? "Your units, tenants, invoices and payments, in one place for the whole family. Start with one unit and we will guide you from there."
-              : "Your units, tenants, invoices and payments, in one place for the whole family. Overview shows what to do next."}
+            Your units, tenants, invoices and payments, in one place for the
+            whole family. Take a one-minute tour and we will point out what
+            each part is for.
           </DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            finish(e.currentTarget, true);
+            finish(e.currentTarget, "tour");
           }}
         >
           <Field
@@ -46,18 +46,18 @@ export function Welcome({ open, name = "", isNew, onFinish }) {
           <p className="form-note mt-2">Only this device remembers your name.</p>
           <div className="welcome-actions">
             <Button type="submit" size="lg">
-              {isNew ? "Add your first unit" : "See what to do next"}
+              Show me around
             </Button>
-            {isNew && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="lg"
-                onClick={(e) => finish(e.currentTarget.form, false)}
-              >
-                Look around first
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              onClick={(e) =>
+                finish(e.currentTarget.form, isNew ? "unit" : undefined)
+              }
+            >
+              {isNew ? "Skip and add a unit" : "Skip the tour"}
+            </Button>
           </div>
         </form>
       </DialogContent>
@@ -71,7 +71,11 @@ export function Checklist({ steps, onStep, onHide }) {
   const next = steps.find((s) => !s.done);
   if (!next) return null;
   return (
-    <section className="checklist" aria-labelledby="checklist-title">
+    <section
+      className="checklist"
+      data-tour="checklist"
+      aria-labelledby="checklist-title"
+    >
       <div className="checklist-head">
         <div>
           <h2 id="checklist-title" className="checklist-title">

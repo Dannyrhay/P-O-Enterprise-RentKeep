@@ -202,7 +202,7 @@ export default function Payments({ state, initialStatus = "all", onShow }) {
         title="Invoices & payments"
         description="Create an invoice, check the money has arrived, then record it."
       >
-        <Button onClick={() => onShow("invoice")}>
+        <Button data-tour="create-invoice" onClick={() => onShow("invoice")}>
           <Plus />
           Create invoice
         </Button>

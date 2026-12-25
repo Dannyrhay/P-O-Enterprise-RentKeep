@@ -68,7 +68,7 @@ function NextSteps({ actions, onShow, onView, onNavigate }) {
   const open = (a) =>
     a.action === "renew" ? onView(a.target) : onShow("document", a.target);
   return (
-    <Surface title="Do this next">
+    <Surface title="Do this next" data-tour="next">
       {actions.slice(0, SHOWN_ACTIONS).map((a) => {
         const Icon = icons[a.kind];
         return (
@@ -234,7 +234,7 @@ export default function Overview({
           currency={currency}
           onOpenPayments={() => onNavigate("payments")}
         />
-        <div className="figure-stack">
+        <div className="figure-stack" data-tour="money">
           <StatCard
             label="Overdue"
             tone={summary.overdue ? "is-overdue" : ""}
