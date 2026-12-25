@@ -19,7 +19,6 @@ import {
   RefreshCw,
   Mail,
   Smartphone,
-  Info,
   Check,
   CircleHelp,
   FileText,
@@ -59,6 +58,7 @@ import Payments, { InvoiceList } from "./payments/Payments";
 import UnitCard, { ContactButtons } from "./units/UnitCard";
 import BrandMark from "./components/BrandMark";
 import GuidedTour from "./onboarding/GuidedTour";
+import { GateOpen } from "./gate/open.js";
 import { Welcome } from "./onboarding/Onboarding";
 import {
   readPreferences,
@@ -191,6 +191,7 @@ export default function App({ live = null }) {
   const [invoiceStatus, setInvoiceStatus] = useState("all");
   const [invoiceTenant, setInvoiceTenant] = useState("");
   const [touring, setTouring] = useState(false);
+  const isGateOpen = React.useContext(GateOpen);
   const person = live?.initial.actor.name ?? "demo";
   const canEnableDevice = !!(
     live?.initial.actor.notify && live.initial.delivery.push
@@ -1367,20 +1368,13 @@ export default function App({ live = null }) {
       <aside className="app-sidebar">
         <div className="flex items-center gap-2.5 px-2">
           <BrandMark size={38} />
-          <span className="brand-name">
-            RentKeep<span className="text-[#d9982b]">.</span>
-          </span>
-        </div>
-        <div className="org-switch">
-          <div className="bg-[#f1f4ed] text-[#798969] rounded-md p-2">
-            <Building2 className="size-4" />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-semibold">P&O Enterprise</p>
-            <p className="text-xs text-muted-foreground mt-1">Rental workspace</p>
+          <div>
+            <p className="brand-name">
+              RentKeep<span className="text-[#d9982b]">.</span>
+            </p>
+            <p className="brand-org">P&O Enterprise</p>
           </div>
         </div>
-        <div className="nav-caption">Workspace</div>
         <nav aria-label="Main navigation">
           {nav.map(([k, Icon, label]) => (
             <button
@@ -1401,17 +1395,11 @@ export default function App({ live = null }) {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="p-4 bg-[#f7f9f4] rounded-lg border border-[#e8eddf] mb-5">
-            <div className="flex gap-2 text-sm font-medium text-muted-foreground">
-              <Info className="size-3.5" />
-              {live ? "Family workspace" : "Demo workspace"}
-            </div>
-            <p className="text-xs leading-5 text-muted-foreground mt-2">
-              {live
-                ? "Shared records · Ghana"
-                : "Fictional records · This browser only"}
+          {!live && (
+            <p className="mb-5 px-2 text-xs leading-5 text-muted-foreground">
+              Made-up records, saved in this browser only.
             </p>
-          </div>
+          )}
           <div className="flex items-center gap-3 border-t pt-5 px-2">
             <Avatar className="size-8">
               <AvatarFallback className="text-xs bg-[#eaf0e4] text-muted-foreground">
@@ -1482,6 +1470,7 @@ export default function App({ live = null }) {
               <Notice>{warning || syncError}</Notice>
             </div>
           )}
+          <div className="page-enter" key={`${page} ${selected}`}>
           {selected
             ? Detail()
             : page === "overview"
@@ -1515,6 +1504,7 @@ export default function App({ live = null }) {
                   : page === "reminders"
                     ? Reminders()
                     : Settings()}
+          </div>
           <footer className="footer-note">
             {live
               ? "RentKeep for P&O Enterprise · Shared workspace · Ghana"
@@ -1537,7 +1527,7 @@ export default function App({ live = null }) {
         ))}
       </nav>
       <Welcome
-        open={!preferences.welcomed && !modal}
+        open={isGateOpen && !preferences.welcomed && !modal}
         name={preferences.name}
         isNew={!state.rooms.length}
         onFinish={({ name, next }) => {
