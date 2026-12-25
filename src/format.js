@@ -33,3 +33,19 @@ export const initials = (name) =>
     .map((x) => x[0])
     .slice(0, 2)
     .join("");
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** Relative for a week, then the date. @param {string} at ISO timestamp */
+export function timeAgo(at, now = Date.now()) {
+  const seconds = Math.max(0, (now - Date.parse(at)) / 1000);
+  const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  if (seconds < MINUTE) return "just now";
+  if (seconds < HOUR)
+    return relative.format(-Math.floor(seconds / MINUTE), "minute");
+  if (seconds < DAY) return relative.format(-Math.floor(seconds / HOUR), "hour");
+  if (seconds < 7 * DAY)
+    return relative.format(-Math.floor(seconds / DAY), "day");
+  return date(at.slice(0, 10));
+}

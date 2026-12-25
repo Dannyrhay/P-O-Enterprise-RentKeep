@@ -3,103 +3,187 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Set up your key · RentKeep</title>
+    <title>Set up your sign-in key · RentKeep</title>
+    <link rel="icon" href="/favicon.svg" />
     <style>
       * {
         box-sizing: border-box;
       }
       body {
         font:
-          16px/1.5 system-ui,
+          16px/1.55 system-ui,
           sans-serif;
-        color: #162d29;
-        background: #fafcfb;
+        color: #24372d;
+        background: #f7f9f7;
         margin: 0;
       }
+      header {
+        padding: 1.25rem 1.5rem;
+        background: #1f4d39;
+        color: #fff;
+        font-weight: 700;
+      }
+      header a {
+        color: #fff;
+      }
+      header div,
       main {
-        max-width: 32rem;
-        margin: 6vh auto;
-        padding: 1.5rem;
+        max-width: 34rem;
+        margin: 0 auto;
+      }
+      header div {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      header a {
+        font-weight: 500;
+      }
+      main {
+        padding: 2rem 1.5rem 4rem;
       }
       h1 {
-        font-size: 2rem;
-        line-height: 1.15;
+        margin: 0 0 0.5rem;
+        font-size: 1.9rem;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
       }
-      small {
-        color: #345951;
-        letter-spacing: 0.12em;
+      h2 {
+        margin: 0;
+        font-size: 1.15rem;
+      }
+      ol {
+        display: grid;
+        gap: 1rem;
+        margin: 1.5rem 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        padding: 1.25rem;
+        border: 1px solid #d5e0d7;
+        border-radius: 12px;
+        background: #fff;
+      }
+      li p {
+        margin: 0.35rem 0 0;
+        color: #56635b;
       }
       label {
         display: block;
+        margin: 0.9rem 0 0.35rem;
         font-weight: 600;
-        margin-top: 1rem;
+        font-size: 0.95rem;
       }
       input,
       textarea {
         width: 100%;
-        padding: 0.65rem;
-        border: 1px solid #708b83;
-        border-radius: 0.45rem;
+        min-height: 44px;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid #7d9486;
+        border-radius: 8px;
+        background: #fff;
+        color: inherit;
         font: inherit;
-      }
-      button {
-        margin: 0.6rem 0.4rem 0.4rem 0;
-        padding: 0.65rem 0.85rem;
-        border: 0;
-        border-radius: 0.4rem;
-        background: #154e43;
-        color: white;
-        font: inherit;
-        cursor: pointer;
-      }
-      button:hover {
-        background: #216455;
-      }
-      a {
-        color: #155345;
       }
       textarea {
         font-family: monospace;
       }
+      button {
+        min-height: 44px;
+        margin: 0.8rem 0.4rem 0 0;
+        padding: 0 1.1rem;
+        border: 1px solid #285d46;
+        border-radius: 8px;
+        background: #285d46;
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #1f4d39;
+      }
+      button.plain {
+        background: #fff;
+        color: #285d46;
+      }
+      button.plain:hover {
+        background: #eaf2ec;
+      }
       button:focus-visible,
       input:focus-visible,
-      a:focus-visible {
-        outline: 3px solid #967118;
+      textarea:focus-visible,
+      main a:focus-visible {
+        outline: 3px solid #8a5a00;
+        outline-offset: 2px;
+      }
+      header a:focus-visible {
+        outline: 3px solid #f0b541;
+        outline-offset: 2px;
+      }
+      /* Stays in view, whichever step the button is in. */
+      #status {
+        position: sticky;
+        bottom: 1rem;
+        margin: 0;
+        font-weight: 600;
+      }
+      #status:not(:empty) {
+        padding: 0.9rem 1.1rem;
+        border-radius: 10px;
+        background: #1f4d39;
+        color: #fff;
       }
     </style>
     <script defer src="/key-setup.js"></script>
   </head>
   <body>
+    <header>
+      <div><span>RentKeep</span><a href="/">Back to RentKeep</a></div>
+    </header>
     <main>
-      <small>P&amp;O ENTERPRISE</small>
       <h1>Set up your sign-in key</h1>
       <p>
-        Generate a key here, or use your password manager to generate 43 random
-        letters and numbers. Save it with your email under this RentKeep web
-        address.
+        Your key works like a password that only you know. It takes three steps.
       </p>
-      <label for="email">Your administrator email</label
-      ><input id="email" type="email" autocomplete="username" />
-      <label for="key">Private sign-in key</label
-      ><input
-        id="key"
-        type="password"
-        autocomplete="new-password"
-        spellcheck="false"
-      />
-      <button id="generate">Generate key</button
-      ><button id="save">Save to password manager</button
-      ><button id="show">Show key</button>
-      <p>
-        Once your key is saved, get its verification hash. Share only the hash
-        and your email with the Railway project owner. Generating a key does not
-        grant access.
-      </p>
-      <button id="verify">Get verification hash</button>
-      <label for="hash">Verification hash</label
-      ><textarea id="hash" rows="3" readonly></textarea>
+      <ol>
+        <li>
+          <h2>1. Make your key</h2>
+          <p>We make a long random key on this device. It is not sent anywhere.</p>
+          <label for="email">Your administrator email</label
+          ><input id="email" type="email" autocomplete="username" />
+          <label for="key">Private sign-in key</label
+          ><input
+            id="key"
+            type="password"
+            autocomplete="new-password"
+            spellcheck="false"
+          />
+          <button id="generate">Make a key</button
+          ><button id="show" class="plain">Show key</button>
+        </li>
+        <li>
+          <h2>2. Save your key</h2>
+          <p>
+            Keep it in your phone or browser's password manager. We cannot
+            recover it for you.
+          </p>
+          <button id="save">Save to password manager</button>
+        </li>
+        <li>
+          <h2>3. Ask for access</h2>
+          <p>
+            Send the access code and your email to the person who manages
+            RentKeep. Never send the key itself. Keep using your old key until
+            they have added the code.
+          </p>
+          <button id="verify">Get access code</button>
+          <label for="hash">Access code (key hash)</label
+          ><textarea id="hash" rows="3" readonly></textarea>
+        </li>
+      </ol>
       <p role="status" id="status"></p>
-      <p><a href="/">Return to RentKeep</a></p>
     </main>
   </body>
 </html>

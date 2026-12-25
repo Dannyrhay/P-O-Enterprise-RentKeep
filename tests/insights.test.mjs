@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { moneySummary, monthlyIncome, nextActions } from "../src/insights.js";
+import {
+  filterInvoices,
+  moneySummary,
+  monthlyIncome,
+  nextActions,
+} from "../src/insights.js";
 
 const NOW = "2026-12-25";
 const invoice = (id, changes = {}) => ({
@@ -136,4 +141,29 @@ test("an empty workspace has no actions and no money", () => {
   const state = workspace({ rooms: [] });
   assert.deepEqual(nextActions(state, NOW), []);
   assert.equal(moneySummary(state, NOW).owed, 0);
+});
+
+test("invoices can be narrowed by status and by words, newest first", () => {
+  const state = workspace({
+    invoices: [
+      invoice("late", { due: "2026-12-01", date: "2026-11-01" }),
+      invoice("part", { name: "Kofi", date: "2026-12-10" }),
+      invoice("paid", { due: "2026-11-01", date: "2026-10-01" }),
+      invoice("void", { voidedAt: "2026-12-02", date: "2026-12-02" }),
+    ],
+    payments: [
+      payment("paid", 100000, "2026-11-01"),
+      payment("part", 100, "2026-12-11"),
+    ],
+  });
+  const ids = (status, query = "") =>
+    filterInvoices(state, { status, query }, NOW).map((i) => i.id);
+
+  assert.deepEqual(ids("all"), ["part", "void", "late", "paid"]);
+  assert.deepEqual(ids("unpaid"), ["part", "late"]);
+  assert.deepEqual(ids("overdue"), ["late"]);
+  assert.deepEqual(ids("paid"), ["paid"]);
+  assert.deepEqual(ids("all", " kofi "), ["part"]);
+  assert.deepEqual(ids("all", "inv-LATE"), ["late"]);
+  assert.deepEqual(ids("unpaid", "nobody"), []);
 });

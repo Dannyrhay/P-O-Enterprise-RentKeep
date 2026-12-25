@@ -13,6 +13,7 @@ import { moneySummary, monthlyIncome, nextActions } from "../insights.js";
 import { Checklist } from "../onboarding/Onboarding";
 import { greeting, setupSteps } from "../onboarding/setup.js";
 import { unitLabel } from "../domain.js";
+import RecentActivity from "../activity/RecentActivity";
 import IncomeChart from "./IncomeChart";
 import "./overview.css";
 
@@ -67,7 +68,7 @@ function NextSteps({ actions, onShow, onView, onNavigate }) {
   const open = (a) =>
     a.action === "renew" ? onView(a.target) : onShow("document", a.target);
   return (
-    <Surface title="Do this next">
+    <Surface title="Do this next" data-tour="next">
       {actions.slice(0, SHOWN_ACTIONS).map((a) => {
         const Icon = icons[a.kind];
         return (
@@ -108,7 +109,10 @@ function NextSteps({ actions, onShow, onView, onNavigate }) {
             </button>
           )}
           {rest.some((a) => a.action === "payment") && (
-            <button type="button" onClick={() => onNavigate("payments")}>
+            <button
+              type="button"
+              onClick={() => onNavigate("payments", "unpaid")}
+            >
               All invoices
             </button>
           )}
@@ -184,9 +188,10 @@ function Units({ rooms, tenants, onShow, onView, onNavigate }) {
  * @param {boolean} props.canEnableDevice reminders can be sent to this device
  * @param {(type: string, id?: string) => void} props.onShow opens a form or document
  * @param {(tenancyId: string) => void} props.onView opens a tenancy
- * @param {(page: string) => void} props.onNavigate
+ * @param {(page: string, invoices?: string) => void} props.onNavigate
  * @param {(id: string) => void} props.onStep starts a set-up step
  * @param {() => void} props.onHideGuide
+ * @param {{ api: Function, person: string }} [props.activity] change history, when shared
  */
 export default function Overview({
   state,
@@ -197,6 +202,7 @@ export default function Overview({
   onNavigate,
   onStep,
   onHideGuide,
+  activity,
 }) {
   const summary = moneySummary(state);
   const actions = nextActions(state);
@@ -228,7 +234,7 @@ export default function Overview({
           currency={currency}
           onOpenPayments={() => onNavigate("payments")}
         />
-        <div className="figure-stack">
+        <div className="figure-stack" data-tour="money">
           <StatCard
             label="Overdue"
             tone={summary.overdue ? "is-overdue" : ""}
@@ -240,7 +246,7 @@ export default function Overview({
                   ? `Nothing in ${currency} is late`
                   : "Nothing is late"
             }
-            onClick={() => onNavigate("payments")}
+            onClick={() => onNavigate("payments", "overdue")}
           />
           <StatCard
             label="Still owed"
@@ -251,7 +257,7 @@ export default function Overview({
                   (summary.overdueCount ? ", overdue included" : "")
                 : "No unpaid invoices"
             }
-            onClick={() => onNavigate("payments")}
+            onClick={() => onNavigate("payments", "unpaid")}
           />
           <StatCard
             label="Units occupied"
@@ -286,6 +292,7 @@ export default function Overview({
           onNavigate={onNavigate}
         />
       </div>
+      {activity && <RecentActivity {...activity} state={state} />}
     </>
   );
 }

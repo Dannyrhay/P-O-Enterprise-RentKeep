@@ -10,7 +10,6 @@ import {
   Settings2,
   Plus,
   ChevronRight,
-  ArrowUpRight,
   ArrowLeft,
   Search,
   Bell,
@@ -22,7 +21,7 @@ import {
   Smartphone,
   Info,
   Check,
-  ArrowRight,
+  CircleHelp,
   FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -36,14 +35,6 @@ import {
 } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableHeader,
-  TableHead,
-  TableRow,
-  TableBody,
-  TableCell,
-} from "@/components/ui/table";
 import { Toaster, toast } from "sonner";
 import {
   today,
@@ -64,8 +55,16 @@ import {
 } from "./domain.js";
 import { formValues, resolveConflict } from "./conflict.js";
 import Overview from "./overview/Overview";
+import Payments, { InvoiceList } from "./payments/Payments";
+import UnitCard, { ContactButtons } from "./units/UnitCard";
+import BrandMark from "./components/BrandMark";
+import GuidedTour from "./onboarding/GuidedTour";
 import { Welcome } from "./onboarding/Onboarding";
-import { readPreferences, savePreferences } from "./onboarding/setup.js";
+import {
+  readPreferences,
+  savePreferences,
+  setupSteps,
+} from "./onboarding/setup.js";
 import { date, money } from "./format.js";
 import { forms } from "./formCopy.js";
 import {
@@ -188,7 +187,9 @@ export default function App({ live = null }) {
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState(null);
   const [error, setError] = useState("");
+  const [invoiceStatus, setInvoiceStatus] = useState("all");
   const [invoiceTenant, setInvoiceTenant] = useState("");
+  const [touring, setTouring] = useState(false);
   const person = live?.initial.actor.name ?? "demo";
   const canEnableDevice = !!(
     live?.initial.actor.notify && live.initial.delivery.push
@@ -244,9 +245,10 @@ export default function App({ live = null }) {
     setModal(null);
     toast.success(forms[modal?.type ?? "settings"].saved);
   }
-  function navigate(p) {
+  function navigate(p, invoices = "all") {
     if (live) setWarning("");
     setPage(p);
+    setInvoiceStatus(invoices);
     setSelected(null);
     setSearch("");
     window.scrollTo(0, 0);
@@ -286,6 +288,15 @@ export default function App({ live = null }) {
     savePreferences(person, { ...readPreferences(person), ...changes });
     setPreferences((latest) => ({ ...latest, ...changes }));
   }
+  function startTour() {
+    navigate("overview");
+    setTouring(true);
+  }
+  function endTour(finishedStep) {
+    setTouring(false);
+    navigate("overview");
+    if (finishedStep === "checklist" && !state.rooms.length) show("room");
+  }
   function startStep(step) {
     if (step === "unit") return show("room");
     if (step === "tenant") return show("tenancy");
@@ -297,116 +308,6 @@ export default function App({ live = null }) {
     // Without device notifications, seeing the reminder times is the whole step.
     if (!canEnableDevice) remember({ timesChecked: true });
     navigate("settings");
-  }
-  function invoiceAction(i) {
-    return balance(i, state.payments) > 0 ? (
-      <Button size="sm" variant="outline" onClick={() => show("payment", i.id)}>
-        Record payment
-      </Button>
-    ) : (
-      <Button size="sm" variant="ghost" onClick={() => show("document", i.id)}>
-        View invoice
-        <ArrowUpRight className="size-3.5" />
-      </Button>
-    );
-  }
-  function invoiceStatus(i) {
-    if (i.voidedAt) return <Pill tone="gray">Void</Pill>;
-    const b = balance(i, state.payments);
-    return (
-      <Pill tone={b ? (i.due < today() ? "red" : "amber") : ""}>
-        {b
-          ? b < i.amount
-            ? "Part paid"
-            : i.due < today()
-              ? "Overdue"
-              : "Due"
-          : "Paid"}
-      </Pill>
-    );
-  }
-  function Invoices({ items }) {
-    if (!items.length)
-      return (
-        <Empty title="No invoices yet">
-          Create an invoice to show what a tenant owes and when.
-        </Empty>
-      );
-    return (
-      <>
-        <div className="desktop-invoices">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-[#fcfdfa]">
-                <TableHead className="table-heading pl-6 h-11">
-                  Tenant / invoice
-                </TableHead>
-                <TableHead className="table-heading">Due date</TableHead>
-                <TableHead className="table-heading">Outstanding</TableHead>
-                <TableHead className="table-heading">Status</TableHead>
-                <TableHead className="table-heading text-right pr-6">
-                  Action
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((i) => (
-                <TableRow key={i.id}>
-                  <TableCell className="pl-6 py-4">
-                    <button
-                      className="text-left"
-                      onClick={() => show("document", i.id)}
-                    >
-                      <div className="person-name">{i.name}</div>
-                      <div className="quiet">
-                        {i.number} · {i.room}
-                      </div>
-                    </button>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {date(i.due)}
-                  </TableCell>
-                  <TableCell className="text-sm font-medium tabular-nums">
-                    {money(balance(i, state.payments), i.currency)}
-                  </TableCell>
-                  <TableCell>{invoiceStatus(i)}</TableCell>
-                  <TableCell className="pr-6 text-right">
-                    {invoiceAction(i)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        <div className="mobile-invoices">
-          {items.map((i) => (
-            <div key={i.id} className="p-[18px] border-b last:border-b-0">
-              <div className="flex justify-between items-start gap-3">
-                <button
-                  className="text-left"
-                  onClick={() => show("document", i.id)}
-                >
-                  <div className="person-name">{i.name}</div>
-                  <div className="quiet">
-                    {i.number} · {i.room}
-                  </div>
-                </button>
-                {invoiceStatus(i)}
-              </div>
-              <div className="flex justify-between items-end mt-4 gap-3">
-                <div>
-                  <div className="text-sm font-semibold tabular-nums">
-                    {money(balance(i, state.payments), i.currency)}
-                  </div>
-                  <div className="quiet">Due {date(i.due)}</div>
-                </div>
-                {invoiceAction(i)}
-              </div>
-            </div>
-          ))}
-        </div>
-      </>
-    );
   }
   function NoCards() {
     if (search)
@@ -468,7 +369,7 @@ export default function App({ live = null }) {
           title="Locations & tenants"
           description="Every unit, who rents it and when the tenancy ends."
         >
-          <Button onClick={() => show("room")}>
+          <Button data-tour="add-unit" onClick={() => show("room")}>
             <Plus />
             Add unit
           </Button>
@@ -508,78 +409,14 @@ export default function App({ live = null }) {
               </h2>
               <div className="room-grid">
                 {units.map(({ r, t }) => (
-                  <Surface key={t?.id || r.id} className="room-card">
-                    <div className="flex items-center justify-between">
-                      <div className="bg-[#f0f4ec] text-[#7c926d] rounded-lg p-3">
-                        <DoorOpen className="size-5" />
-                      </div>
-                      <Pill tone={t ? (t.archived ? "gray" : "") : "amber"}>
-                        {t
-                          ? t.archived
-                            ? "Archived"
-                            : "Occupied"
-                          : "Available"}
-                      </Pill>
-                    </div>
-                    <h2 className="text-base font-semibold mt-5 tracking-tight">
-                      {r.name}
-                    </h2>
-                    <p className="quiet mt-1">
-                      {[r.kind || "Room", r.note].filter(Boolean).join(" · ")}
-                    </p>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => show("room", r.id)}
-                    >
-                      Edit unit
-                    </Button>
-                    <div className="room-card-line" />
-                    {t ? (
-                      <>
-                        <Person name={t.name} sub={`${t.term}-year tenancy`} />
-                        <div className="room-detail-line mt-5">
-                          <span className="text-muted-foreground">
-                            Rent per {t.frequency}
-                          </span>
-                          <span className="font-medium">
-                            {money(t.rent, state.settings.currency)}
-                          </span>
-                        </div>
-                        <div className="room-detail-line">
-                          <span className="text-muted-foreground">Tenancy ends</span>
-                          <span>{date(t.end)}</span>
-                        </div>
-                        <Button
-                          className="w-full mt-4 justify-between"
-                          variant="outline"
-                          onClick={() => view(t)}
-                        >
-                          View tenancy
-                          <ArrowRight />
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <h3 className="text-sm font-medium">
-                          Ready for a new tenant
-                        </h3>
-                        <p className="quiet mt-2 mb-8">
-                          Keep contacts, rent and dates
-                          <br />
-                          in one organised place.
-                        </p>
-                        <Button
-                          className="w-full"
-                          variant="outline"
-                          onClick={() => show("tenancy", r.id)}
-                        >
-                          <Plus />
-                          Add tenant
-                        </Button>
-                      </>
-                    )}
-                  </Surface>
+                  <UnitCard
+                    key={t?.id || r.id}
+                    unit={r}
+                    tenant={t}
+                    currency={state.settings.currency}
+                    onShow={show}
+                    onView={view}
+                  />
                 ))}
               </div>
             </section>
@@ -590,6 +427,9 @@ export default function App({ live = null }) {
   }
   function Detail() {
     const t = state.tenancies.find((t) => t.id === selected);
+    const invoices = state.invoices
+      .filter((i) => i.tenancyId === t.id)
+      .toReversed();
     const progress = Math.min(
       100,
       Math.max(
@@ -661,8 +501,23 @@ export default function App({ live = null }) {
             </p>
             <dl className="detail-fields">
               {[
-                ["Email", t.email || "Not provided"],
-                ["Phone", t.phone || "Not provided"],
+                [
+                  "Email",
+                  t.email ? (
+                    <a className="detail-link" href={`mailto:${t.email}`}>
+                      {t.email}
+                    </a>
+                  ) : (
+                    "Not provided"
+                  ),
+                ],
+                [
+                  "Phone",
+                  <>
+                    {t.phone || "Not provided"}
+                    <ContactButtons name={t.name} phone={t.phone} />
+                  </>,
+                ],
                 [
                   "Reminders",
                   state.settings.months.join(" & ") + " months before end",
@@ -697,66 +552,11 @@ export default function App({ live = null }) {
           </div>
         </Surface>
         <Surface title="Invoices & payment history" className="mt-6">
-          <Invoices
-            items={state.invoices.filter((i) => i.tenancyId === t.id)}
-          />
-        </Surface>
-      </>
-    );
-  }
-  function Payments() {
-    return (
-      <>
-        <Heading
-          title="Invoices & payments"
-          description="Create an invoice, check the money has arrived, then record it."
-        >
-          <Button onClick={() => show("invoice")}>
-            <Plus />
-            Create invoice
-          </Button>
-        </Heading>
-        <Notice>
-          Payments happen outside RentKeep by bank transfer or mobile money. An
-          invoice is a request for payment, never proof of receipt.
-        </Notice>
-        <Surface
-          className="mt-6"
-          title="All invoices"
-          action={<Pill tone="gray">{state.invoices.length} records</Pill>}
-        >
-          <Invoices items={state.invoices} />
-        </Surface>
-        <Surface className="mt-6" title="Verified payments & receipts">
-          {state.payments.length ? (
-            state.payments.map((p) => {
-              const i = state.invoices.find((i) => i.id === p.invoiceId);
-              return (
-                <div className="attention-row" key={p.id}>
-                  <Person
-                    name={i.name}
-                    sub={`${p.receipt} · ${date(p.date)} · Verified by ${adminLabel(p.admin)}`}
-                  />
-                  <div className="text-right">
-                    <p className="text-sm font-semibold mb-1">
-                      {money(p.amount, i.currency)}
-                    </p>
-                    {p.reversedAt && <Pill tone="gray">Reversed</Pill>}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => show("receipt", p.id)}
-                    >
-                      View receipt
-                      <ArrowUpRight className="size-3" />
-                    </Button>
-                  </div>
-                </div>
-              );
-            })
+          {invoices.length ? (
+            <InvoiceList state={state} items={invoices} onShow={show} />
           ) : (
-            <Empty title="No payments yet">
-              A receipt appears here each time you record a payment.
+            <Empty title="No invoices yet">
+              Create an invoice to show what this tenant owes and when.
             </Empty>
           )}
         </Surface>
@@ -795,6 +595,7 @@ export default function App({ live = null }) {
         </Notice>
         <Surface
           className="mt-6"
+          data-tour="renewals"
           title="Ready for review"
           action={<Pill tone="amber">{alerts.length} tenancies</Pill>}
         >
@@ -1051,8 +852,12 @@ export default function App({ live = null }) {
         <Surface className="mt-7" title="Getting started">
           <div className="p-6">
             <p className="form-note mb-5">
-              See the welcome message and the set-up steps on Overview again.
+              Take the tour of the main pages, or see the welcome message and
+              the set-up steps on Overview again.
             </p>
+            <Button className="mr-3 mb-3" onClick={startTour}>
+              Take the tour
+            </Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -1445,17 +1250,15 @@ export default function App({ live = null }) {
                   <option>Mobile money</option>
                 </Select>
               </Field>
-              <Field label="Verified by">
-                <Select
-                  name="admin"
-                  disabled={!!live}
-                  defaultValue={live?.initial.actor.name || "You"}
-                >
-                  {state.settings.admins.map((a) => (
-                    <option key={a.name}>{a.name}</option>
-                  ))}
-                </Select>
-              </Field>
+              {!live && (
+                <Field label="Verified by">
+                  <Select name="admin" defaultValue="You">
+                    {state.settings.admins.map((a) => (
+                      <option key={a.name}>{a.name}</option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
             </div>
             <Field
               label="External transaction reference"
@@ -1566,11 +1369,9 @@ export default function App({ live = null }) {
     <>
       <aside className="app-sidebar">
         <div className="flex items-center gap-2.5 px-2">
-          <div className="brand-icon">
-            <Building2 className="size-5" />
-          </div>
+          <BrandMark size={38} />
           <span className="brand-name">
-            RentKeep<span className="text-[#5f8a4d]">.</span>
+            RentKeep<span className="text-[#d9982b]">.</span>
           </span>
         </div>
         <div className="org-switch">
@@ -1587,6 +1388,7 @@ export default function App({ live = null }) {
           {nav.map(([k, Icon, label]) => (
             <button
               key={k}
+              data-tour-menu={k}
               className={"nav-item " + (page === k ? "active" : "")}
               onClick={() => navigate(k)}
               aria-current={page === k ? "page" : undefined}
@@ -1638,7 +1440,7 @@ export default function App({ live = null }) {
               {nav.find((n) => n[0] === page)[2]}
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <span className="desktop-only text-sm text-muted-foreground">
               {date(today())}
             </span>
@@ -1655,13 +1457,24 @@ export default function App({ live = null }) {
             <Button
               variant="ghost"
               size="icon"
+              aria-label="Take the tour"
+              title="Take the tour"
+              data-tour-start
+              onClick={startTour}
+              className="size-8"
+            >
+              <CircleHelp className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label="View reminders"
               onClick={() => navigate("reminders")}
               className="size-8 relative"
             >
               <Bell className="size-4" />
               {alerts.length > 0 && (
-                <span className="absolute top-1 right-1.5 size-1.5 rounded-full bg-[#c8ac6b]" />
+                <span className="absolute top-1 right-1.5 size-1.5 rounded-full bg-[#d9982b]" />
               )}
             </Button>
           </div>
@@ -1683,6 +1496,7 @@ export default function App({ live = null }) {
                     onShow={show}
                     onView={(id) => view({ id })}
                     onNavigate={navigate}
+                    activity={live && { api: live.api, person }}
                     onStep={startStep}
                     onHideGuide={() => {
                       remember({ hidden: true });
@@ -1693,7 +1507,14 @@ export default function App({ live = null }) {
               : page === "rooms"
                 ? Rooms()
                 : page === "payments"
-                  ? Payments()
+                  ? (
+                      <Payments
+                        key={invoiceStatus}
+                        state={state}
+                        initialStatus={invoiceStatus}
+                        onShow={show}
+                      />
+                    )
                   : page === "reminders"
                     ? Reminders()
                     : Settings()}
@@ -1708,6 +1529,7 @@ export default function App({ live = null }) {
         {nav.map(([k, Icon, label]) => (
           <button
             key={k}
+            data-tour-menu={k}
             className={page === k ? "active" : ""}
             aria-current={page === k ? "page" : undefined}
             onClick={() => navigate(k)}
@@ -1721,11 +1543,27 @@ export default function App({ live = null }) {
         open={!preferences.welcomed && !modal}
         name={preferences.name}
         isNew={!state.rooms.length}
-        onFinish={({ name, start }) => {
+        onFinish={({ name, next }) => {
           remember({ welcomed: true, name });
-          if (start && !state.rooms.length) show("room");
+          if (next === "tour") startTour();
+          if (next === "unit") show("room");
         }}
       />
+      {touring && (
+        <GuidedTour
+          options={{
+            isNew: !state.rooms.length,
+            months: state.settings.months,
+            showsChecklist:
+              !preferences.hidden &&
+              setupSteps(state, preferences, canEnableDevice).some(
+                (s) => !s.done,
+              ),
+          }}
+          onNavigate={navigate}
+          onEnd={endTour}
+        />
+      )}
       <Dialog
         open={!!modal}
         onOpenChange={(open) => {
@@ -1819,7 +1657,13 @@ export default function App({ live = null }) {
           <div className="print-only">{docContent}</div>,
           document.body,
         )}
-      <Toaster richColors position="top-center" />
+      {/* A form keeps its buttons at the bottom, so messages move out of the way. */}
+      <Toaster
+        richColors
+        position={modal ? "top-center" : "bottom-center"}
+        offset={{ top: 24, bottom: 92 }}
+        mobileOffset={{ top: 16, bottom: 92 }}
+      />
     </>
   );
 }
@@ -1829,7 +1673,10 @@ function Receipt({ invoice: i, payment: p, state, live }) {
     : i.voidedAt && ["Void", i.voidedAt, i.voidReason];
   return (
     <article className="receipt-paper">
-      <p className="quiet">P&O Enterprise</p>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <BrandMark size={44} />
+        <strong style={{ fontSize: 18 }}>P&O Enterprise</strong>
+      </div>
       <h1>{p ? "Payment receipt" : "Invoice"}</h1>
       {!live && <Pill tone="amber">Fictional demo document</Pill>}
       {cancelled && (

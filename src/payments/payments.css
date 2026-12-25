@@ -1,0 +1,74 @@
+/* Invoices and payments */
+.payment-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 44px;
+  margin: 0 0 22px;
+}
+.payment-totals dt {
+  font-size: 14px;
+  color: var(--color-muted-foreground);
+}
+.payment-totals dd {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.payment-totals .is-late dd {
+  color: #9c3524;
+}
+.invoice-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 23px;
+  border-bottom: 1px solid #edf0eb;
+}
+.invoice-tools .segmented button {
+  min-height: 36px;
+}
+.invoice-search {
+  position: relative;
+  flex: 0 1 270px;
+}
+.invoice-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--color-muted-foreground);
+  transform: translateY(-50%);
+}
+.invoice-search input {
+  height: 44px;
+  padding-left: 36px;
+  background: #fff;
+}
+@media (max-width: 760px) {
+  .payment-totals {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 16px;
+  }
+  .payment-totals dd {
+    font-size: 21px;
+  }
+  .invoice-tools {
+    padding: 14px 18px;
+  }
+  .invoice-tools .segmented {
+    width: 100%;
+  }
+  .invoice-tools .segmented button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 4px;
+  }
+  .invoice-search {
+    flex: 1 0 100%;
+  }
+}

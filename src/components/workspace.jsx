@@ -34,9 +34,15 @@ export function Heading({ title, description, children }) {
     </div>
   );
 }
-export function Surface({ title, action, children, className = "" }) {
+export function Surface({
+  title,
+  action,
+  children,
+  className = "",
+  ...props
+}) {
   return (
-    <section className={"surface " + className}>
+    <section className={"surface " + className} {...props}>
       {title && (
         <div className="surface-head">
           <h2 className="section-title">{title}</h2>

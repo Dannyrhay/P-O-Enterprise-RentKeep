@@ -1,0 +1,120 @@
+/* Guided tour: a dimmed page, lit parts and a card that points at them */
+.tour-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  width: 100%;
+  height: 100%;
+  animation: tour-fade 0.25s ease-out both;
+}
+.tour-shade .tour-dim {
+  fill: #10261bb8;
+}
+.tour-shade rect {
+  transition:
+    x 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    y 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tour-ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3;
+}
+.tour-ring.is-menu {
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.tour-card {
+  z-index: 51;
+  width: min(350px, calc(100vw - 24px));
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 50px #0b1f1466;
+  outline: none;
+}
+.tour-scroll {
+  max-height: calc(100dvh - 24px);
+  padding: 18px 20px 16px;
+  overflow-y: auto;
+}
+.tour-arrow {
+  fill: #fff;
+}
+.tour-head,
+.tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tour-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+}
+.tour-skip {
+  min-height: 44px;
+  margin: -10px -8px -10px 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tour-words {
+  animation: tour-words 0.3s ease-out both;
+}
+.tour-title {
+  margin-top: 10px;
+  font-size: 19px;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.tour-body {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #45554b;
+}
+.tour-foot {
+  margin-top: 16px;
+}
+.tour-dots {
+  display: flex;
+  gap: 5px;
+}
+.tour-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 7px;
+  background: #d5dfd8;
+  transition: background 0.2s;
+}
+.tour-dots .is-here {
+  width: 20px;
+  background: var(--gold);
+}
+.tour-buttons {
+  display: flex;
+  gap: 6px;
+}
+.tour-buttons button {
+  min-height: 44px;
+}
+@keyframes tour-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tour-words {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}

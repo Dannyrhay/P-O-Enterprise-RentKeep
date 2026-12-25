@@ -98,3 +98,25 @@ export function nextActions(state, now = today()) {
       .map(payment("due")),
   ];
 }
+
+/**
+ * @param {{ status: "all" | "unpaid" | "overdue" | "paid", query?: string }} filter
+ * @returns {object[]} matching invoices, newest first
+ */
+export function filterInvoices(state, { status, query = "" }, now = today()) {
+  const words = query.trim().toLowerCase();
+  const left = (i) => balance(i, state.payments);
+  const matches = {
+    all: () => true,
+    unpaid: (i) => left(i) > 0,
+    overdue: (i) => left(i) > 0 && i.due < now,
+    paid: (i) => !i.voidedAt && left(i) <= 0,
+  };
+  return state.invoices
+    .filter(matches[status])
+    .filter((i) =>
+      [i.name, i.room, i.number].join(" ").toLowerCase().includes(words),
+    )
+    .toReversed()
+    .toSorted((a, b) => b.date.localeCompare(a.date));
+}

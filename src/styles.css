@@ -32,6 +32,7 @@
   --foreground: #24372d;
   --card: #fff;
   --primary: #285d46;
+  --gold: #f0b541;
   font-family: var(--font-sans);
   font-synthesis: none;
   color: var(--foreground);
@@ -79,12 +80,6 @@
   padding: 27px 17px;
   z-index: 20;
 }
-.brand-icon {
-  background: #285d46;
-  color: white;
-  border-radius: 11px;
-  padding: 8px;
-}
 .brand-name {
   font-size: 23px;
   letter-spacing: -1px;
@@ -116,6 +111,7 @@
   min-height: 44px;
 }
 .nav-item.active {
+  box-shadow: inset 4px 0 0 var(--gold);
   color: #285d46;
   background: #eaf2ec;
   font-weight: 600;
@@ -173,12 +169,6 @@
   margin-top: 8px;
   line-height: 1.7;
 }
-.eyebrow {
-  font-size: 12px;
-  color: var(--color-muted-foreground);
-  font-weight: 600;
-  margin-bottom: 8px;
-}
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
@@ -233,20 +223,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
-}
-.room-card {
-  padding: 22px;
-}
-.room-card-line {
-  border-top: 1px solid #edf0e9;
-  margin: 22px 0 18px;
-}
-.room-detail-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 0;
-  font-size: 13px;
 }
 .status-pill {
   border-radius: 5px;
@@ -345,6 +321,10 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+.detail-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .empty {
   padding: 36px 24px;
   text-align: center;
@@ -379,8 +359,7 @@
   margin: 1px 0 0;
 }
 .tabular-nums,
-.receipt-paper,
-.room-detail-line {
+.receipt-paper {
   font-variant-numeric: tabular-nums;
 }
 .receipt-paper {
@@ -527,6 +506,13 @@
   .mobile-nav button.active {
     color: #285d46;
   }
+  .mobile-nav button.active svg {
+    box-sizing: content-box;
+    margin: -3px 0;
+    padding: 3px 14px;
+    border-radius: 14px;
+    background: #fbe7bd;
+  }
   .mobile-nav svg {
     width: 20px;
     height: 20px;
@@ -610,7 +596,7 @@
   margin: auto auto 26px;
   animation: mark-arrive 0.45s ease-out both;
 }
-.roof-line {
+.opening .roof-line {
   stroke-dasharray: 180;
   stroke-dashoffset: 0;
   animation: roof-draw 0.7s ease-out both;
@@ -677,17 +663,11 @@
   }
 }
 @media (hover: hover) {
-  .nav-item,
-  .room-card {
+  .nav-item {
     transition:
       background 0.16s,
       border-color 0.16s,
       box-shadow 0.16s;
-  }
-  .room-card:focus-within,
-  .room-card:hover {
-    border-color: #c6d7bf;
-    box-shadow: 0 4px 14px #254f2b0b;
   }
   .attention-row button:hover {
     text-decoration: underline;

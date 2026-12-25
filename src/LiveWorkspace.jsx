@@ -2,6 +2,7 @@ import { subscribeDevice } from "./subscribeDevice";
 import React, { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import App from "./App";
+import SignIn from "./SignIn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -86,15 +87,12 @@ export default function LiveWorkspace() {
   if (preview && !configured) return <App />;
   if (!configured)
     return (
-      <main className="max-w-sm mx-auto px-5 py-20">
-        <p className="eyebrow">P&O ENTERPRISE</p>
-        <h1 className="page-title">Welcome to RentKeep</h1>
-        <p className="page-description mb-6">
-          Shared sign-in is awaiting setup. Explore the layout with fictional
-          records on this device.
-        </p>
+      <SignIn
+        title="Welcome to RentKeep"
+        description="Shared sign-in is not set up yet. You can look around with made-up records on this device."
+      >
         <Button onClick={() => setPreview(true)}>Explore fictional demo</Button>
-      </main>
+      </SignIn>
     );
   if (
     workspace &&
@@ -113,21 +111,18 @@ export default function LiveWorkspace() {
       />
     );
   return (
-    <main className="max-w-sm mx-auto px-5 py-20">
-      <p className="eyebrow">P&O ENTERPRISE</p>
-      <h1 className="page-title">RentKeep</h1>
-      <p className="page-description mb-6">
-        {boot
+    <SignIn
+      title="Sign in"
+      description={
+        boot
           ? "Opening your workspace…"
           : session
             ? "Opening shared records…"
-            : "Sign in with your administrator email."}
-      </p>
-      {message && (
-        <p role="status" className="notice mb-5">
-          {message}
-        </p>
-      )}
+            : "Use your administrator email. We will send you a sign-in link."
+      }
+      message={message}
+      messageRole="status"
+    >
       {!boot && !session && (
         <form
           className="space-y-4"
@@ -158,7 +153,7 @@ export default function LiveWorkspace() {
             Administrator email
             <Input name="email" type="email" autoComplete="email" required />
           </label>
-          <Button type="submit" disabled={sending}>
+          <Button type="submit" size="lg" className="w-full" disabled={sending}>
             {sending ? "Sending…" : "Send sign-in link"}
           </Button>
         </form>
@@ -166,6 +161,6 @@ export default function LiveWorkspace() {
       {session && (
         <Button onClick={() => auth().auth.signOut()}>Sign out</Button>
       )}
-    </main>
+    </SignIn>
   );
 }
