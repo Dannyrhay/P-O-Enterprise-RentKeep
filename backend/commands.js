@@ -60,6 +60,7 @@ const schemas = {
     method: z.enum(["Bank transfer", "Mobile money"]),
     reference: z.string().trim().min(1).max(120),
     verified: z.literal(true),
+    split: z.boolean().optional(),
   }),
   settings: z.object({
     months: z.array(z.number().int().min(1).max(24)).min(1).max(24),
@@ -155,16 +156,7 @@ export function executeCommand(state, action, actor) {
       });
       break;
     }
-    case "payment": {
-      if (
-        state.payments.some(
-          (p) =>
-            !p.reversedAt &&
-            p.method === d.method &&
-            p.reference.toLowerCase() === d.reference.toLowerCase(),
-        )
-      )
-        throw Error("This external transaction is already recorded.");
+    case "payment":
       recordPayment(state, {
         ...d,
         invoiceId: action.id,
@@ -172,7 +164,6 @@ export function executeCommand(state, action, actor) {
         verifiedBy: actor.id,
       });
       break;
-    }
     case "void":
       voidInvoice(state, action.id, { reason: d.reason, by: actor.id });
       break;

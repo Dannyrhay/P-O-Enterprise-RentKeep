@@ -126,6 +126,71 @@ test("reminders waiting for setup do not hold up one that can be sent", async ()
   assert.deepEqual(rows, [{ tenancy_id: "t7" }]);
 });
 
+const vapid = {
+  VAPID_PUBLIC_KEY: "x",
+  VAPID_PRIVATE_KEY: "x",
+  VAPID_SUBJECT: "mailto:a@example.com",
+};
+const registerPhones = async (count) => {
+  for (let i = 0; i < count; i++) {
+    const endpoint = "https://fcm.googleapis.com/send/" + i;
+    await db.query("INSERT INTO rentkeep.devices VALUES($1,$2,$3)", [
+      endpoint,
+      "a@example.com",
+      JSON.stringify({
+        endpoint,
+        keys: { auth: "a".repeat(22), p256dh: "b".repeat(87) },
+      }),
+    ]);
+  }
+};
+
+test("a reminder goes to every phone the person registered", async () => {
+  await registerPhones(3);
+  await enqueue(db, state, admins);
+  const sent = [];
+  const channel = await deliver(
+    db,
+    await delivery(),
+    state.settings,
+    vapid,
+    async (sub) => sent.push(sub.endpoint),
+  );
+  assert.equal(channel, "push");
+  assert.equal(sent.length, 3);
+});
+
+test("one dead phone is removed without stopping the others", async () => {
+  await registerPhones(3);
+  await enqueue(db, state, admins);
+  const event = await delivery();
+  const channel = await deliver(db, event, state.settings, vapid, async (sub) => {
+    if (sub.endpoint.endsWith("/0"))
+      throw Object.assign(Error("gone"), { statusCode: 410 });
+    if (sub.endpoint.endsWith("/1"))
+      throw Object.assign(Error("busy"), { statusCode: 500 });
+  });
+  assert.equal(channel, "push");
+  const { rows } = await db.query(
+    "SELECT endpoint FROM rentkeep.devices ORDER BY endpoint",
+  );
+  assert.deepEqual(
+    rows.map((r) => r.endpoint.at(-1)),
+    ["1", "2"],
+  );
+});
+
+test("a reminder no phone accepts is reported as failed", async () => {
+  await registerPhones(2);
+  await enqueue(db, state, admins);
+  await assert.rejects(
+    deliver(db, await delivery(), state.settings, vapid, async () => {
+      throw Error("offline");
+    }),
+    /No provider accepted/,
+  );
+});
+
 test("each run still makes at most one real delivery attempt", async () => {
   state.tenancies = ["x", "y"].map((id) => ({ ...tenancy, id }));
   await saveState();

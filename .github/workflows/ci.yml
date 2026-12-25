@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+  # Pull requests from forks; branches in this repository are covered by push.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push replaces the older run, except on main, where every commit
+  # keeps its own result.
+  group: ci-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    name: Build (${{ matrix.mode }})
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [demo, live, railway]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_RENTKEEP_MODE: ${{ matrix.mode }}
+
+  audit:
+    name: Dependency audit
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high
+
+  image:
+    name: Railway image
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag rentkeep .
+      # Starts the app before its database, as happens when Railway wakes both.
+      - name: Start the image and wait until it is healthy
+        env:
+          DATABASE_URL: postgresql://postgres:ci-only@postgres.railway.internal:5432/postgres
+        run: |
+          docker pull --quiet postgres:18
+          docker network create ci
+          docker run --detach --name app --network ci --publish 8080:8080 \
+            --env DATABASE_URL --env DATABASE_SSL=railway-private \
+            --env PUBLIC_ORIGIN=https://rentkeep.example.test \
+            --env ADMIN_EMAILS=one@example.test \
+            --env ADMIN_KEY_HASHES="{\"one@example.test\":\"$(printf 'a%.0s' {1..64})\"}" \
+            rentkeep
+          sleep 5
+          docker run --detach --name db --network ci \
+            --network-alias postgres.railway.internal \
+            --env POSTGRES_PASSWORD=ci-only postgres:18
+          for _ in $(seq 60); do
+            if curl --fail --silent http://localhost:8080/healthz; then break; fi
+            sleep 1
+          done
+          sleep 3
+          docker logs app
+          curl --fail --silent --show-error http://localhost:8080/healthz
+          if docker logs app 2>&1 | grep "Reminder check failed"; then exit 1; fi

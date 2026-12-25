@@ -14,11 +14,11 @@ CREATE ROLE rentkeep_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
 \i backend/privileges.sql
 ```
 
-Generate a random database-role password in a password manager and enter it at the hidden prompt. On upgrades, skip role creation and password setup; reapply schema and grants before deploying the new app. Enable volume backups with appropriate retention. Test restoring into a separate database; clear restored sessions and disable reminders there. Never point preview environments at production records. If moving existing live records, stop writes and the old scheduler, take a backup, restore and verify balances and receipts before switching traffic. Do not copy authentication sessions.
+Generate a random database-role password in a password manager and enter it at the hidden prompt. On upgrades, skip role creation and password setup. The app applies schema.sql itself each time it starts; this only adds what is missing. That needs a login allowed to change the schema. With the restricted **rentkeep_app** role the app leaves the schema alone, so reapply schema and grants as the owner **before** deploying the new app. Otherwise /healthz keeps failing and Railway leaves the previous deployment running. Enable volume backups with appropriate retention. Test restoring into a separate database; clear restored sessions and disable reminders there. Never point preview environments at production records. If moving existing live records, stop writes and the old scheduler, take a backup, restore and verify balances and receipts before switching traffic. Do not copy authentication sessions.
 
 ## 2. App and four administrators
 
-Add a service from this GitHub repository, select main, and use the repository root. Railway reads railway.toml and builds the Dockerfile. In Networking, generate a public HTTPS domain (target the service's PORT; Railway supplies PORT). Use a single always-on replica; **disable serverless sleeping** so reminder checks continue while nobody visits. There is no separate worker to deploy. An initial unconfigured deployment can fail; apply all variables and redeploy.
+Add a service from this GitHub repository, select main, and use the repository root. Railway reads railway.toml and builds the Dockerfile. In Networking, generate a public HTTPS domain (target the service's PORT; Railway supplies PORT). Railway stops reading railway.toml on 1 January 2027, so also set the service's Healthcheck Path to `/healthz` under Settings → Deploy. Use a single always-on replica; **disable serverless sleeping** on both the app and PostgreSQL so reminder checks continue while nobody visits. There is no separate worker to deploy. An initial unconfigured deployment can fail; apply all variables and redeploy.
 
 For first access or recovery, the project owner provisions each initial key privately. On a trusted machine with Node, run this command once per administrator:
 
@@ -38,7 +38,7 @@ Each run prints a new, random 256-bit private sign-in key and its SHA-256 verifi
 | ADMIN_KEY_HASHES | JSON object mapping those four lowercase email addresses to their four verification hashes. Example shape: `{"one@example.org":"HASH1","two@example.org":"HASH2","three@example.org":"HASH3","four@example.org":"HASH4"}`. Replace every placeholder. |
 | PUBLIC_ORIGIN | Optional if using Railway's generated domain (RAILWAY_PUBLIC_DOMAIN). For a custom domain, set its full HTTPS origin, then use that exact address for sign-in and all edits. |
 
-Keep variables private to the production environment. Redeploy and open the generated domain. A ready deployment responds at /healthz only when the session table is readable. The live app has no offline demo fallback. Records and audit history persist in PostgreSQL across app redeploys.
+Keep variables private to the production environment. Redeploy and open the generated domain. A ready deployment responds at /healthz only when the database is readable and its schema is up to date. The live app has no offline demo fallback. Records and audit history persist in PostgreSQL across app redeploys.
 
 ## 3. Background reminders
 

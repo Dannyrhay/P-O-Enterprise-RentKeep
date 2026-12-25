@@ -14,20 +14,47 @@ const types = {
   png: "image/png",
   webmanifest: "application/manifest+json",
 };
+const MAX_FAILED_SIGN_INS = 60;
 export function createApp({
   origin,
   auth = makeAuth(),
   db = database,
   getAdmins = administrators,
-  ready = () => db().query("SELECT digest FROM rentkeep.sessions LIMIT 0"),
+  // Reads the newest column too, so a deployment made before the schema was
+  // updated never replaces a working one.
+  ready = () =>
+    db().query(
+      "SELECT (SELECT digest FROM rentkeep.sessions LIMIT 0),(SELECT detail FROM rentkeep.operations LIMIT 0)",
+    ),
 }) {
-  let attempts = 0,
+  let failures = 0,
     windowEnd = 0;
+  // Only wrong keys count, so a stranger cannot lock the administrators out.
+  async function signIn(request) {
+    try {
+      return await auth.route(request, "/api/login");
+    } catch (e) {
+      if (e.status !== 401) throw e;
+      if (Date.now() > windowEnd) {
+        failures = 0;
+        windowEnd = Date.now() + 60000;
+      }
+      if (++failures <= MAX_FAILED_SIGN_INS) throw e;
+      return Response.json(
+        {
+          error:
+            "Too many failed sign-in attempts. Check your key and try again in a minute.",
+        },
+        { status: 429, headers: { "Retry-After": "60" } },
+      );
+    }
+  }
   return http.createServer(
     { requestTimeout: 15000, headersTimeout: 10000 },
     async (req, res) => {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("Strict-Transport-Security", "max-age=31536000");
       res.setHeader("Cache-Control", "no-store");
       res.setHeader(
         "Content-Security-Policy",
@@ -80,16 +107,6 @@ export function createApp({
             res.writeHead(403).end();
             return;
           }
-          if (path === "/api/login" && req.method === "POST") {
-            if (Date.now() > windowEnd) {
-              attempts = 0;
-              windowEnd = Date.now() + 60000;
-            }
-            if (++attempts > 60) {
-              res.writeHead(429, { "Retry-After": "60" }).end();
-              return;
-            }
-          }
           const chunks = [];
           let size = 0;
           if (req.method === "POST")
@@ -106,13 +123,15 @@ export function createApp({
             headers: req.headers,
             body: req.method === "POST" ? Buffer.concat(chunks) : undefined,
           });
-          const out = ["/api/login", "/api/logout"].includes(path)
-            ? await auth.route(request, path)
-            : await handleApi(request, {
-                getDatabase: db,
-                getAdmins,
-                verify: auth.verify,
-              });
+          let out;
+          if (path === "/api/login") out = await signIn(request);
+          else if (path === "/api/logout") out = await auth.route(request, path);
+          else
+            out = await handleApi(request, {
+              getDatabase: db,
+              getAdmins,
+              verify: auth.verify,
+            });
           res.writeHead(out.status, Object.fromEntries(out.headers));
           res.end(Buffer.from(await out.arrayBuffer()));
           return;
