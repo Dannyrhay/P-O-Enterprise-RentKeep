@@ -96,6 +96,45 @@ test("corrections need a reason, a confirmation and an existing record", () => {
   }
 });
 
+test("one transfer can cover two invoices only when that is confirmed", () => {
+  pay("TX1");
+  run("invoice", null, {
+    tenancyId: state.tenancies[0].id,
+    amount: "500",
+    due: today(),
+    description: "Second period",
+  });
+  const second = (split) =>
+    run("payment", state.invoices[1].id, {
+      amount: "500",
+      date: today(),
+      method: "Bank transfer",
+      reference: " tx1 ",
+      verified: true,
+      split,
+    });
+  assert.throws(() => second(), /already recorded on INV-0001/);
+  assert.throws(() => second(false), /already recorded/);
+  second(true);
+  assert.equal(balance(state.invoices[1], state.payments), 0);
+});
+
+test("a repeated transfer on the same invoice is always refused", () => {
+  pay("TX1");
+  assert.throws(
+    () =>
+      run("payment", state.invoices[0].id, {
+        amount: "100",
+        date: today(),
+        method: "Bank transfer",
+        reference: "TX1",
+        verified: true,
+        split: true,
+      }),
+    /already recorded on this invoice/,
+  );
+});
+
 test("receipts name the main administrator instead of saying You", () => {
   pay();
   assert.equal(state.payments[0].admin, "Primary administrator");

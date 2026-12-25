@@ -7,6 +7,7 @@ import {
   recordPayment,
   reminder,
   seed,
+  termEnd,
   today,
 } from "../src/domain.js";
 test("calendar arithmetic clamps month ends and leap years", () => {
@@ -78,4 +79,11 @@ test("demo has ten rooms, eight fictional tenants and no claimed payments", () =
   assert.equal(s.payments.length, 0);
   assert.ok(s.tenancies.every((t) => t.email.endsWith("@example.com")));
   assert.deepEqual(s.settings.months, [6, 3]);
+  assert.doesNotMatch(JSON.stringify(s), /[âÂ]/);
+});
+test("a tenancy end date follows its start and term", () => {
+  assert.equal(termEnd("2026-01-31", 2), "2028-01-31");
+  assert.equal(termEnd("2024-02-29", "1"), "2025-02-28");
+  assert.equal(termEnd("", 1), "");
+  assert.equal(termEnd("12026-01-01", 1), "");
 });

@@ -57,7 +57,14 @@ export async function enqueue(db, state, admins, now = today()) {
   }
 }
 const NO_CHANNEL = "NO_CHANNEL";
-export async function deliver(db, event, settings, env = process.env) {
+const MAX_DEVICES = 10;
+export async function deliver(
+  db,
+  event,
+  settings,
+  env = process.env,
+  push = webpush.sendNotification,
+) {
   let attempted = false;
   const payload = JSON.stringify({
     title: "RentKeep renewal reminder",
@@ -70,34 +77,34 @@ export async function deliver(db, event, settings, env = process.env) {
     env.VAPID_SUBJECT
   ) {
     const { rows } = await db.query(
-      "SELECT subscription FROM rentkeep.devices WHERE account=$1 LIMIT 2",
-      [event.recipient],
+      "SELECT endpoint,subscription FROM rentkeep.devices WHERE account=$1 LIMIT $2",
+      [event.recipient, MAX_DEVICES],
     );
-    for (const { subscription } of rows) {
-      attempted = true;
-      try {
-        await webpush.sendNotification(
-          validateSubscription(subscription),
-          payload,
-          {
-            timeout: 7000,
-            TTL: 86400,
-            topic: event.event_key.slice(0, 32),
-            vapidDetails: {
-              subject: env.VAPID_SUBJECT,
-              publicKey: env.VAPID_PUBLIC_KEY,
-              privateKey: env.VAPID_PRIVATE_KEY,
-            },
-          },
-        );
-        return "push";
-      } catch (e) {
-        if ([404, 410].includes(e.statusCode))
-          await db.query("DELETE FROM rentkeep.devices WHERE endpoint=$1", [
-            subscription.endpoint,
-          ]);
-      }
-    }
+    const options = {
+      timeout: 7000,
+      TTL: 86400,
+      topic: event.event_key.slice(0, 32),
+      vapidDetails: {
+        subject: env.VAPID_SUBJECT,
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY,
+      },
+    };
+    const results = await Promise.allSettled(
+      rows.map(async ({ subscription }) =>
+        push(validateSubscription(subscription), payload, options),
+      ),
+    );
+    const gone = rows
+      .filter((_, i) => [404, 410].includes(results[i].reason?.statusCode))
+      .map((r) => r.endpoint);
+    if (gone.length)
+      await db.query(
+        "DELETE FROM rentkeep.devices WHERE endpoint=ANY($1::text[])",
+        [gone],
+      );
+    if (results.some((r) => r.status === "fulfilled")) return "push";
+    attempted = rows.length > 0;
   }
   if (settings.email && env.RESEND_API_KEY && env.EMAIL_FROM) {
     attempted = true;

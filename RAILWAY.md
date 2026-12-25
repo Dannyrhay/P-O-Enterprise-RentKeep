@@ -14,7 +14,7 @@ CREATE ROLE rentkeep_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
 \i backend/privileges.sql
 ```
 
-Generate a random database-role password in a password manager and enter it at the hidden prompt. On upgrades, skip role creation and password setup; reapply schema and grants before deploying the new app. Enable volume backups with appropriate retention. Test restoring into a separate database; clear restored sessions and disable reminders there. Never point preview environments at production records. If moving existing live records, stop writes and the old scheduler, take a backup, restore and verify balances and receipts before switching traffic. Do not copy authentication sessions.
+Generate a random database-role password in a password manager and enter it at the hidden prompt. On upgrades, skip role creation and password setup; reapply schema and grants **before** deploying the new app. Reapplying schema.sql is safe: it only adds what is missing. If the app is deployed first, /healthz keeps failing and Railway leaves the previous deployment running until the schema is updated and the app redeployed. Enable volume backups with appropriate retention. Test restoring into a separate database; clear restored sessions and disable reminders there. Never point preview environments at production records. If moving existing live records, stop writes and the old scheduler, take a backup, restore and verify balances and receipts before switching traffic. Do not copy authentication sessions.
 
 ## 2. App and four administrators
 
@@ -38,7 +38,7 @@ Each run prints a new, random 256-bit private sign-in key and its SHA-256 verifi
 | ADMIN_KEY_HASHES | JSON object mapping those four lowercase email addresses to their four verification hashes. Example shape: `{"one@example.org":"HASH1","two@example.org":"HASH2","three@example.org":"HASH3","four@example.org":"HASH4"}`. Replace every placeholder. |
 | PUBLIC_ORIGIN | Optional if using Railway's generated domain (RAILWAY_PUBLIC_DOMAIN). For a custom domain, set its full HTTPS origin, then use that exact address for sign-in and all edits. |
 
-Keep variables private to the production environment. Redeploy and open the generated domain. A ready deployment responds at /healthz only when the session table is readable. The live app has no offline demo fallback. Records and audit history persist in PostgreSQL across app redeploys.
+Keep variables private to the production environment. Redeploy and open the generated domain. A ready deployment responds at /healthz only when the database is readable and its schema is up to date. The live app has no offline demo fallback. Records and audit history persist in PostgreSQL across app redeploys.
 
 ## 3. Background reminders
 

@@ -33,6 +33,9 @@ export function shiftMonths(date, n) {
   d.setUTCDate(Math.min(day, last));
   return d.toISOString().slice(0, 10);
 }
+// Blank while a date is still being typed.
+export const termEnd = (start, years) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(start) ? shiftMonths(start, 12 * years) : "";
 export const daysLeft = (date, now = today()) =>
   Math.round((Date.parse(date) - Date.parse(now)) / 86400000);
 // Payments recorded before this label existed are stored under "You".
@@ -71,7 +74,29 @@ export function reversePayment(state, id, { reason, by }) {
     reversalReason: reason,
   });
 }
+const sameTransfer = (a, b) =>
+  a.method === b.method &&
+  a.reference.trim().toLowerCase() === b.reference.trim().toLowerCase();
+// One transfer can settle several invoices, but only when that is confirmed.
+function checkReference(state, p) {
+  const earlier = state.payments.filter(
+    (other) => !other.reversedAt && p.reference && sameTransfer(other, p),
+  );
+  if (earlier.some((other) => other.invoiceId === p.invoiceId))
+    throw Error(
+      "This external transaction is already recorded on this invoice.",
+    );
+  if (earlier.length && !p.split) {
+    const { number } = state.invoices.find(
+      (i) => i.id === earlier[0].invoiceId,
+    );
+    throw Error(
+      `This external transaction is already recorded on ${number}. If the same transfer also paid this invoice, tick the box that says so.`,
+    );
+  }
+}
 export function recordPayment(state, p) {
+  checkReference(state, p);
   const i = state.invoices.find((i) => i.id === p.invoiceId);
   if (
     !i ||
@@ -125,7 +150,7 @@ export function seed() {
     roomId: rooms[i].id,
     name,
     email: name.toLowerCase().replace(" ", ".") + "@example.com",
-    phone: "Demo contact â€” not callable",
+    phone: "Demo contact — not callable",
     start: shiftMonths(today(), ends[i] - [12, 24, 36][i % 3]),
     end: shiftMonths(today(), ends[i]),
     rent: (1200 + i * 100) * 100,
@@ -143,7 +168,7 @@ export function seed() {
     currency: "GHS",
     date: today(),
     due: shiftMonths(today(), i === 0 ? -1 : 0),
-    description: "Annual rent Â· fictional demonstration",
+    description: "Annual rent · fictional demonstration",
   }));
   return {
     version: 1,

@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS rentkeep.operations (
   revision integer NOT NULL UNIQUE, action text NOT NULL, target text,
   result_id text, recorded_at timestamptz NOT NULL DEFAULT now()
 );
+-- Added after the first release; reapplying this file upgrades existing databases.
+ALTER TABLE rentkeep.operations ADD COLUMN IF NOT EXISTS detail jsonb;
 CREATE TABLE IF NOT EXISTS rentkeep.devices (
   endpoint text PRIMARY KEY, account text NOT NULL, subscription jsonb NOT NULL
 );

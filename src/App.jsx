@@ -65,7 +65,9 @@ import {
   canVoid,
   voidInvoice,
   reversePayment,
+  termEnd,
 } from "./domain.js";
+import { formValues, resolveConflict } from "./conflict.js";
 import "./styles.css";
 const KEY = "rentkeep-demo-v1";
 const nav = [
@@ -223,29 +225,45 @@ export default function App({ live = null }) {
       revision.current = result.revision;
       setState(result.data);
       setWarning("");
+      setSyncError("");
       setModal(null);
       retry.current = null;
       toast.success("Saved to shared records");
       return result;
     } catch (e) {
-      if (e.status === 409) {
-        const result = await live.api("workspace");
-        revision.current = result.revision;
-        setState(result.data);
-        setModal(null);
-        retry.current = null;
-      }
-      const message = e.message || "Unable to save.";
-      setWarning(message);
+      const failed = (error) => ({
+        open: true,
+        message: error.message || "Unable to save.",
+      });
+      const { open, message } =
+        e.status === 409
+          ? await refreshAfterConflict(action).catch(failed)
+          : failed(e);
+      // An open form shows the message itself.
+      if (!modal || !open) setWarning(message);
       toast.error(message);
-      throw e;
+      throw Error(message);
     } finally {
       inFlight.current = false;
       setSaving(false);
     }
   }
+  async function refreshAfterConflict(action) {
+    const result = await live.api("workspace");
+    const outcome = resolveConflict(state, result.data, action);
+    revision.current = result.revision;
+    retry.current = null;
+    setState(result.data);
+    if (outcome.draft)
+      setDraft({ values: outcome.draft, revision: result.revision });
+    if (!outcome.open) setModal(null);
+    return outcome;
+  }
   const [state, setState] = useState(initial.data);
   const [warning, setWarning] = useState(initial.error);
+  const [syncError, setSyncError] = useState("");
+  // What a form shows after another administrator saved first.
+  const [draft, setDraft] = useState(null);
   const [page, setPage] = useState("overview");
   const [selected, setSelected] = useState(null);
   const [filter, setFilter] = useState("active");
@@ -264,8 +282,12 @@ export default function App({ live = null }) {
           revision.current = next.revision;
           setState(next.data);
         }
-      } catch (e) {
-        if (active) setWarning(e.message);
+        if (active) setSyncError("");
+      } catch {
+        if (active)
+          setSyncError(
+            "Shared records could not be refreshed. Trying again shortly.",
+          );
       }
     }
     const timer = setInterval(sync, 30000);
@@ -301,6 +323,7 @@ export default function App({ live = null }) {
     toast.success("Saved in this browser");
   }
   function navigate(p) {
+    if (live) setWarning("");
     setPage(p);
     setSelected(null);
     setSearch("");
@@ -327,6 +350,8 @@ export default function App({ live = null }) {
       toast.info("Add a unit or archive a departed tenancy first.");
       return;
     }
+    if (live) setWarning("");
+    setDraft(null);
     setModal({ type, id });
   }
   function invoiceAction(i) {
@@ -1032,6 +1057,7 @@ export default function App({ live = null }) {
           </p>
         )}
         <form
+          key={JSON.stringify(state.settings)}
           onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
@@ -1245,7 +1271,10 @@ export default function App({ live = null }) {
       const type = modal.type;
       if (live) {
         const data = Object.fromEntries(f);
-        if (type === "payment") data.verified = f.has("verified");
+        if (type === "payment") {
+          data.verified = f.has("verified");
+          data.split = f.has("split");
+        }
         if (["archive", "void", "reverse"].includes(type))
           data.confirmed = f.has("confirmed");
         const result = await send({ type, id: modal.id || null, data });
@@ -1314,6 +1343,7 @@ export default function App({ live = null }) {
             admin: f.get("admin"),
             reference: f.get("reference"),
             verified: f.has("verified"),
+            split: f.has("split"),
           }),
         );
       if (type === "void" || type === "reverse") {
@@ -1362,7 +1392,7 @@ export default function App({ live = null }) {
     const t = current;
     switch (modal.type) {
       case "room": {
-        const unit = state.rooms.find((r) => r.id === modal.id);
+        const unit = draft?.values ?? formValues("room", state, modal.id);
         const locations = [
           ...new Set(state.rooms.map((r) => r.location).filter(Boolean)),
         ].sort();
@@ -1373,7 +1403,7 @@ export default function App({ live = null }) {
               name="location"
               required
               maxLength={100}
-              defaultValue={unit?.location}
+              defaultValue={unit.location}
               list="known-locations"
               placeholder="Choose or enter a location"
             />
@@ -1383,7 +1413,7 @@ export default function App({ live = null }) {
               ))}
             </datalist>
             <Field label="Rental type">
-              <Select name="kind" defaultValue={unit?.kind || "Room"}>
+              <Select name="kind" defaultValue={unit.kind}>
                 {unitTypes.map((v) => (
                   <option key={v}>{v}</option>
                 ))}
@@ -1394,19 +1424,32 @@ export default function App({ live = null }) {
               name="name"
               required
               maxLength={100}
-              defaultValue={unit?.name}
+              defaultValue={unit.name}
             />
             <Field
               label="Notes"
               name="note"
               maxLength={200}
-              defaultValue={unit?.note}
+              defaultValue={unit.note}
             />
           </div>
         );
       }
       case "tenancy":
-      case "edit":
+      case "edit": {
+        const values =
+          draft?.values ??
+          (t
+            ? formValues("edit", state, t.id)
+            : { roomId: modal.id, start: today(), term: 1, frequency: "year" });
+        const taken = (r) =>
+          active.some((a) => a.roomId === r.id && a.id !== t?.id);
+        // Runs only when the start or term changes, so an agreed end date that
+        // differs from the term is otherwise kept.
+        const followTerm = (e) => {
+          const { start, term, end } = e.currentTarget.form.elements;
+          if (end) end.value = termEnd(start.value, Number(term.value));
+        };
         return (
           <>
             <p className="form-note mb-5">
@@ -1416,16 +1459,13 @@ export default function App({ live = null }) {
             </p>
             <div className="form-grid">
               <Field label="Rental unit">
-                <Select name="roomId" defaultValue={t?.roomId || modal.id}>
+                <Select name="roomId" defaultValue={values.roomId}>
                   {state.rooms
-                    .filter(
-                      (r) =>
-                        r.id === t?.roomId ||
-                        !active.some((a) => a.roomId === r.id),
-                    )
+                    .filter((r) => r.id === values.roomId || !taken(r))
                     .map((r) => (
                       <option key={r.id} value={r.id}>
                         {unitLabel(r)}
+                        {taken(r) && " (taken)"}
                       </option>
                     ))}
                 </Select>
@@ -1435,24 +1475,29 @@ export default function App({ live = null }) {
                 name="name"
                 required
                 maxLength={80}
-                defaultValue={t?.name}
+                defaultValue={values.name}
               />
               <Field
                 label="Email"
                 name="email"
                 type="email"
-                defaultValue={t?.email}
+                defaultValue={values.email}
               />
-              <Field label="Phone" name="phone" defaultValue={t?.phone} />
+              <Field label="Phone" name="phone" defaultValue={values.phone} />
               <Field
                 label="Start date"
                 type="date"
                 name="start"
                 required
-                defaultValue={t?.start || today()}
+                defaultValue={values.start}
+                onChange={followTerm}
               />
               <Field label="Tenancy term">
-                <Select name="term" defaultValue={t?.term || 1}>
+                <Select
+                  name="term"
+                  defaultValue={values.term}
+                  onChange={followTerm}
+                >
                   {[1, 2, 3].map((n) => (
                     <option key={n} value={n}>
                       {n} year{n > 1 ? "s" : ""}
@@ -1466,7 +1511,7 @@ export default function App({ live = null }) {
                   name="end"
                   type="date"
                   required
-                  defaultValue={t.end}
+                  defaultValue={values.end}
                 />
               )}
               <Field
@@ -1476,10 +1521,10 @@ export default function App({ live = null }) {
                 required
                 min="0.01"
                 step="0.01"
-                defaultValue={t ? t.rent / 100 : ""}
+                defaultValue={values.rent}
               />
               <Field label="Rent applies per">
-                <Select name="frequency" defaultValue={t?.frequency || "year"}>
+                <Select name="frequency" defaultValue={values.frequency}>
                   {["year", "month", "tenancy"].map((v) => (
                     <option key={v}>{v}</option>
                   ))}
@@ -1487,11 +1532,13 @@ export default function App({ live = null }) {
               </Field>
             </div>
             <p className="form-note mt-5">
-              New end dates use the selected term. Recorded end dates can be
-              edited later.
+              {t
+                ? "Changing the start date or term updates the end date. You can still adjust it."
+                : "The end date follows the start date and term. You can edit it later."}
             </p>
           </>
         );
+      }
       case "invoice":
         return (
           <div className="space-y-5">
@@ -1606,6 +1653,15 @@ export default function App({ live = null }) {
               />
               I checked the external account and verified that these funds were
               received.
+            </label>
+            <label className="flex items-start gap-3 text-xs leading-6">
+              <input
+                className="mt-1.5 accent-[#285d46] size-4 shrink-0"
+                type="checkbox"
+                name="split"
+              />
+              This same transfer also paid another invoice that is already
+              recorded.
             </label>
           </div>
         );
@@ -1815,9 +1871,9 @@ export default function App({ live = null }) {
           </div>
         </header>
         <main className="workspace">
-          {warning && (
+          {(warning || syncError) && (
             <div className="mb-6">
-              <Notice>{warning}</Notice>
+              <Notice>{warning || syncError}</Notice>
             </div>
           )}
           {selected
@@ -1854,7 +1910,8 @@ export default function App({ live = null }) {
       <Dialog
         open={!!modal}
         onOpenChange={(open) => {
-          if (!open) setModal(null);
+          // A save in progress still has to report back to this form.
+          if (!open && !saving) setModal(null);
         }}
       >
         <DialogContent className="sm:max-w-[560px] max-h-[90dvh] overflow-y-auto p-6 gap-5">
@@ -1918,7 +1975,7 @@ export default function App({ live = null }) {
               </div>
             </>
           ) : (
-            <form onSubmit={submit}>
+            <form key={draft?.revision} onSubmit={submit}>
               {Fields()}
               {error && (
                 <p role="alert" className="form-error">
@@ -1929,6 +1986,7 @@ export default function App({ live = null }) {
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={saving}
                   onClick={() => setModal(null)}
                 >
                   Cancel

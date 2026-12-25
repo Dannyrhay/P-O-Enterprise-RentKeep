@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { describeChanges } from "./audit.js";
 import { newWorkspace, executeCommand } from "./commands.js";
 
 export async function snapshot(db, admins) {
@@ -46,6 +47,7 @@ export async function writeCommand(db, admins, actor, request) {
         ),
         { status: 409 },
       );
+    const before = structuredClone(row.data);
     const selectedId = executeCommand(row.data, request.action, actor);
     const revision = row.revision + 1;
     await db.query(
@@ -53,7 +55,7 @@ export async function writeCommand(db, admins, actor, request) {
       [JSON.stringify(row.data), revision],
     );
     await db.query(
-      "INSERT INTO rentkeep.operations(request_id,actor,payload_hash,revision,action,target,result_id) VALUES($1,$2,$3,$4,$5,$6,$7)",
+      "INSERT INTO rentkeep.operations(request_id,actor,payload_hash,revision,action,target,result_id,detail) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
       [
         request.requestId,
         actor.id,
@@ -62,6 +64,7 @@ export async function writeCommand(db, admins, actor, request) {
         request.action.type,
         request.action.id || null,
         selectedId,
+        JSON.stringify(describeChanges(before, row.data)),
       ],
     );
     await db.query("COMMIT");
