@@ -88,7 +88,8 @@ export async function handleApi(
     db = await getDatabase().connect();
     return json(await writeCommand(db, admins, actor, parsed.data));
   } catch (e) {
-    const known = e.status || (!e.code && db ? 422 : 503);
+    const rejected = db && !db.connectionLost && !e.code;
+    const known = e.status || (rejected ? 422 : 503);
     return json(
       {
         error:

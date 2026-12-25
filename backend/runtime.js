@@ -1,6 +1,6 @@
 import pg from "pg";
 import { z } from "zod";
-const roles = ["You", "Mum", "Sibling 1", "Sibling 2"];
+const roles = ["Primary administrator", "Mum", "Sibling 1", "Sibling 2"];
 export function administrators(env = process.env) {
   const raw = (env.ADMIN_EMAILS || "")
     .split(",")
@@ -48,6 +48,19 @@ export async function authenticate(
     );
   return admin;
 }
+// Node exits on an unhandled "error" event, so a database restart would stop
+// the app. The pool already replaces lost connections on next use.
+export function surviveDisconnects(target) {
+  target.on("connect", (client) =>
+    client.on("error", (e) => {
+      client.connectionLost = true;
+      console.error("Database connection lost:", e.code || e.message);
+    }),
+  );
+  // Idle losses are repeated here after the listener above has logged them.
+  target.on("error", () => {});
+  return target;
+}
 let pool;
 export function database() {
   if (!process.env.DATABASE_URL) throw Error("Database connection is missing.");
@@ -59,20 +72,22 @@ export function database() {
     if (key.toLowerCase().startsWith("ssl"))
       connection.searchParams.delete(key);
   }
-  return (pool ??= new pg.Pool({
-    connectionString: connection.href,
-    max: 2,
-    connectionTimeoutMillis: 8000,
-    idleTimeoutMillis: 15000,
-    ssl:
-      process.env.DATABASE_SSL === "railway-private" &&
-      connection.hostname.endsWith(".railway.internal")
-        ? false
-        : {
-            rejectUnauthorized: true,
-            ...(process.env.DATABASE_CA
-              ? { ca: process.env.DATABASE_CA.replaceAll("\\n", "\n") }
-              : {}),
-          },
-  }));
+  return (pool ??= surviveDisconnects(
+    new pg.Pool({
+      connectionString: connection.href,
+      max: 2,
+      connectionTimeoutMillis: 8000,
+      idleTimeoutMillis: 15000,
+      ssl:
+        process.env.DATABASE_SSL === "railway-private" &&
+        connection.hostname.endsWith(".railway.internal")
+          ? false
+          : {
+              rejectUnauthorized: true,
+              ...(process.env.DATABASE_CA
+                ? { ca: process.env.DATABASE_CA.replaceAll("\\n", "\n") }
+                : {}),
+            },
+    }),
+  ));
 }

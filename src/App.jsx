@@ -61,6 +61,10 @@ import {
   unitLabel,
   unitTypes,
   saveUnit,
+  adminLabel,
+  canVoid,
+  voidInvoice,
+  reversePayment,
 } from "./domain.js";
 import "./styles.css";
 const KEY = "rentkeep-demo-v1";
@@ -338,6 +342,7 @@ export default function App({ live = null }) {
     );
   }
   function invoiceStatus(i) {
+    if (i.voidedAt) return <Pill tone="gray">Void</Pill>;
     const b = balance(i, state.payments);
     return (
       <Pill tone={b ? (i.due < today() ? "red" : "amber") : ""}>
@@ -467,7 +472,9 @@ export default function App({ live = null }) {
             ],
             [
               "Payments recorded",
-              String(state.payments.length).padStart(2, "0"),
+              String(
+                state.payments.filter((p) => !p.reversedAt).length,
+              ).padStart(2, "0"),
               "externally verified",
               CheckCircle2,
               "Receipts available",
@@ -908,12 +915,13 @@ export default function App({ live = null }) {
                 <div className="attention-row" key={p.id}>
                   <Person
                     name={i.name}
-                    sub={`${p.receipt} · ${date(p.date)} · Verified by ${p.admin}`}
+                    sub={`${p.receipt} · ${date(p.date)} · Verified by ${adminLabel(p.admin)}`}
                   />
                   <div className="text-right">
                     <p className="text-xs font-semibold mb-1">
                       {money(p.amount, i.currency)}
                     </p>
+                    {p.reversedAt && <Pill tone="gray">Reversed</Pill>}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -949,8 +957,15 @@ export default function App({ live = null }) {
           </Button>
         </Heading>
         <Notice>
-          <strong>Administrators only: You and Mum.</strong> Reminders remain
-          visible here.{" "}
+          <strong>
+            Administrators only:{" "}
+            {state.settings.admins
+              .slice(0, 2)
+              .map((a) => a.name)
+              .join(" and ")}
+            .
+          </strong>{" "}
+          Reminders remain visible here.{" "}
           {live
             ? "See Settings for delivery configuration."
             : "Push and email are not connected."}{" "}
@@ -1211,7 +1226,7 @@ export default function App({ live = null }) {
   const invoice = state.invoices.find((i) => i.id === modal?.id);
   const payment = state.payments.find((p) => p.id === modal?.id);
   const docInvoice =
-    modal?.type === "receipt"
+    modal?.type === "receipt" || modal?.type === "reverse"
       ? state.invoices.find((i) => i.id === payment?.invoiceId)
       : invoice;
   const docContent = docInvoice ? (
@@ -1231,7 +1246,8 @@ export default function App({ live = null }) {
       if (live) {
         const data = Object.fromEntries(f);
         if (type === "payment") data.verified = f.has("verified");
-        if (type === "archive") data.confirmed = f.has("confirmed");
+        if (["archive", "void", "reverse"].includes(type))
+          data.confirmed = f.has("confirmed");
         const result = await send({ type, id: modal.id || null, data });
         if (type === "renew") setSelected(result.selectedId);
         return;
@@ -1300,6 +1316,12 @@ export default function App({ live = null }) {
             verified: f.has("verified"),
           }),
         );
+      if (type === "void" || type === "reverse") {
+        const reason = f.get("reason").trim();
+        if (!reason) throw Error("Enter a reason for this correction.");
+        const correct = type === "void" ? voidInvoice : reversePayment;
+        commit((s) => correct(s, modal.id, { reason, by: "You" }));
+      }
       if (type === "archive")
         commit((s) =>
           Object.assign(
@@ -1587,6 +1609,34 @@ export default function App({ live = null }) {
             </label>
           </div>
         );
+      case "void":
+      case "reverse": {
+        const voiding = modal.type === "void";
+        return (
+          <div className="space-y-5">
+            <Notice>
+              {voiding
+                ? `${invoice.number} for ${invoice.name} will no longer be owed. It stays in your records, marked void.`
+                : `${payment.receipt} for ${money(payment.amount, docInvoice.currency)} will be marked reversed and the amount becomes outstanding again. No money is moved.`}
+            </Notice>
+            <Field
+              label="Reason for this correction"
+              name="reason"
+              required
+              maxLength={200}
+            />
+            <label className="flex gap-3 items-center text-xs">
+              <input
+                type="checkbox"
+                name="confirmed"
+                required
+                className="size-4 accent-[#285d46]"
+              />
+              I understand this cannot be undone.
+            </label>
+          </div>
+        );
+      }
       case "archive":
         return (
           <div className="space-y-5">
@@ -1647,6 +1697,8 @@ export default function App({ live = null }) {
     renew: "Renew tenancy",
     document: "Invoice",
     receipt: "Payment receipt",
+    void: "Void invoice",
+    reverse: "Reverse payment",
   };
   const submits = {
     room: "Save unit",
@@ -1656,6 +1708,8 @@ export default function App({ live = null }) {
     payment: "Record payment & create receipt",
     archive: "Archive tenancy",
     renew: "Renew tenancy",
+    void: "Void invoice",
+    reverse: "Reverse payment",
   };
   return (
     <>
@@ -1821,7 +1875,26 @@ export default function App({ live = null }) {
           {["document", "receipt"].includes(modal?.type) ? (
             <>
               {docContent}
-              <div className="form-actions">
+              <div className="form-actions flex-wrap">
+                {modal.type === "document" &&
+                  canVoid(docInvoice, state.payments) && (
+                    <Button
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => show("void", docInvoice.id)}
+                    >
+                      Void invoice
+                    </Button>
+                  )}
+                {modal.type === "receipt" && !payment.reversedAt && (
+                  <Button
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => show("reverse", payment.id)}
+                  >
+                    Reverse payment
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   onClick={async () => {
@@ -1878,11 +1951,19 @@ export default function App({ live = null }) {
   );
 }
 function Receipt({ invoice: i, payment: p, state, live }) {
+  const cancelled = p
+    ? p.reversedAt && ["Reversed", p.reversedAt, p.reversalReason]
+    : i.voidedAt && ["Void", i.voidedAt, i.voidReason];
   return (
     <article className="receipt-paper">
       <p className="eyebrow">P&O ENTERPRISE · RENTKEEP</p>
       <h1>{p ? "Payment receipt" : "Invoice"}</h1>
       {!live && <Pill tone="amber">Fictional demo document</Pill>}
+      {cancelled && (
+        <p style={{ color: "#a33a2c", fontWeight: 600 }}>
+          {cancelled[0].toUpperCase()} · {date(cancelled[1])} · {cancelled[2]}
+        </p>
+      )}
       <p className="quiet mt-4">
         {p?.receipt || i.number} · {date(p?.date || i.date)}
       </p>
@@ -1904,12 +1985,14 @@ function Receipt({ invoice: i, payment: p, state, live }) {
             <br />
             Reference: {p.reference}
             <br />
-            Receipt recorded by: {p.admin}
+            Receipt recorded by: {adminLabel(p.admin)}
             <br />
             Invoice: {i.number}
           </p>
           <p className="text-xs mt-4">
-            Administrator confirmed receipt of funds externally.
+            {cancelled
+              ? "This payment was reversed. This document is not proof of payment."
+              : "Administrator confirmed receipt of funds externally."}
           </p>
         </>
       ) : (

@@ -35,11 +35,42 @@ export function shiftMonths(date, n) {
 }
 export const daysLeft = (date, now = today()) =>
   Math.round((Date.parse(date) - Date.parse(now)) / 86400000);
+// Payments recorded before this label existed are stored under "You".
+export const adminLabel = (name) =>
+  name === "You" ? "Primary administrator" : name;
+const livePayments = (invoice, payments) =>
+  payments.filter((p) => p.invoiceId === invoice.id && !p.reversedAt);
+export const canVoid = (invoice, payments) =>
+  !invoice.voidedAt && !livePayments(invoice, payments).length;
 export const balance = (invoice, payments) =>
-  invoice.amount -
-  payments
-    .filter((p) => p.invoiceId === invoice.id)
-    .reduce((n, p) => n + p.amount, 0);
+  invoice.voidedAt
+    ? 0
+    : invoice.amount -
+      livePayments(invoice, payments).reduce((n, p) => n + p.amount, 0);
+const replace = (records, id, changes) =>
+  records.map((r) => (r.id === id ? { ...r, ...changes } : r));
+export function voidInvoice(state, id, { reason, by }) {
+  const invoice = state.invoices.find((i) => i.id === id);
+  if (!invoice) throw Error("This invoice no longer exists.");
+  if (invoice.voidedAt) throw Error("This invoice is already void.");
+  if (!canVoid(invoice, state.payments))
+    throw Error("Reverse this invoice's payments before voiding it.");
+  state.invoices = replace(state.invoices, id, {
+    voidedAt: today(),
+    voidedBy: by,
+    voidReason: reason,
+  });
+}
+export function reversePayment(state, id, { reason, by }) {
+  const payment = state.payments.find((p) => p.id === id);
+  if (!payment) throw Error("This payment no longer exists.");
+  if (payment.reversedAt) throw Error("This payment is already reversed.");
+  state.payments = replace(state.payments, id, {
+    reversedAt: today(),
+    reversedBy: by,
+    reversalReason: reason,
+  });
+}
 export function recordPayment(state, p) {
   const i = state.invoices.find((i) => i.id === p.invoiceId);
   if (
