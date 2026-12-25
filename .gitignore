@@ -13,3 +13,19 @@
 *.key
 .netlify/
 /.openai/
+
+# Local AI tooling: hooks contain machine-specific paths.
+/.claude/
+/.playwright-mcp/
+
+# Logs, crash dumps, temporary and editor files.
+*.log
+*.stackdump
+*.tmp
+*.bak
+/coverage/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
