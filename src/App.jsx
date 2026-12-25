@@ -10,7 +10,6 @@ import {
   Settings2,
   Plus,
   ChevronRight,
-  ChevronDown,
   ArrowUpRight,
   ArrowLeft,
   Search,
@@ -23,12 +22,8 @@ import {
   Smartphone,
   Info,
   Check,
-  Clock,
   ArrowRight,
-  Users,
-  MoreHorizontal,
   FileText,
-  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,6 +63,21 @@ import {
   termEnd,
 } from "./domain.js";
 import { formValues, resolveConflict } from "./conflict.js";
+import Overview from "./overview/Overview";
+import { Welcome } from "./onboarding/Onboarding";
+import { readPreferences, savePreferences } from "./onboarding/setup.js";
+import { date, money } from "./format.js";
+import { forms } from "./formCopy.js";
+import {
+  Empty,
+  Field,
+  Heading,
+  Notice,
+  Person,
+  Pill,
+  Select,
+  Surface,
+} from "./components/workspace";
 import "./styles.css";
 const KEY = "rentkeep-demo-v1";
 const nav = [
@@ -77,21 +87,6 @@ const nav = [
   ["reminders", CalendarClock, "Reminders"],
   ["settings", Settings2, "Settings"],
 ];
-const date = (d) =>
-  new Date(d + "T12:00:00Z").toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    timeZone: "Africa/Accra",
-    year: "numeric",
-  });
-const money = (n, c = "units") =>
-  `${(n / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
-const initials = (name) =>
-  name
-    .split(" ")
-    .map((x) => x[0])
-    .slice(0, 2)
-    .join("");
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
@@ -124,83 +119,6 @@ function readState() {
     };
   }
 }
-function Pill({ children, tone = "" }) {
-  return <span className={"status-pill " + tone}>{children}</span>;
-}
-function Person({ name, sub }) {
-  return (
-    <div className="flex items-center gap-3">
-      <Avatar className="attention-avatar size-9">
-        <AvatarFallback className="avatar-fallback text-[11px]">
-          {initials(name)}
-        </AvatarFallback>
-      </Avatar>
-      <div>
-        <div className="person-name">{name}</div>
-        {sub && <div className="quiet">{sub}</div>}
-      </div>
-    </div>
-  );
-}
-function Heading({ eyebrow, title, description, children }) {
-  return (
-    <div className="page-heading">
-      <div>
-        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1 className="page-title">{title}</h1>
-        <p className="page-description">{description}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
-function Surface({ title, action, children, className = "" }) {
-  return (
-    <section className={"surface " + className}>
-      {title && (
-        <div className="surface-head">
-          <h2 className="section-title">{title}</h2>
-          {action}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
-function Notice({ children }) {
-  return (
-    <div className="notice">
-      <Info />
-      <div>{children}</div>
-    </div>
-  );
-}
-function Field({ label, children, ...props }) {
-  return (
-    <label className="input-label">
-      {label}
-      {children || <Input {...props} />}
-    </label>
-  );
-}
-function Select({ children, ...props }) {
-  return (
-    <select
-      className="flex h-10 w-full rounded-md border border-input bg-white px-3 text-sm shadow-xs outline-none focus:ring-2 focus:ring-ring/30"
-      {...props}
-    >
-      {children}
-    </select>
-  );
-}
-function Empty({ children }) {
-  return (
-    <div className="p-10 text-center quiet">
-      <CheckCircle2 className="size-6 mx-auto mb-3 text-[#8ea480]" />
-      {children}
-    </div>
-  );
-}
 export default function App({ live = null }) {
   const [initial] = useState(() =>
     live ? { data: live.initial.data, error: "" } : readState(),
@@ -228,7 +146,7 @@ export default function App({ live = null }) {
       setSyncError("");
       setModal(null);
       retry.current = null;
-      toast.success("Saved to shared records");
+      toast.success(forms[action.type].saved);
       return result;
     } catch (e) {
       const failed = (error) => ({
@@ -271,6 +189,11 @@ export default function App({ live = null }) {
   const [modal, setModal] = useState(null);
   const [error, setError] = useState("");
   const [invoiceTenant, setInvoiceTenant] = useState("");
+  const person = live?.initial.actor.name ?? "demo";
+  const canEnableDevice = !!(
+    live?.initial.actor.notify && live.initial.delivery.push
+  );
+  const [preferences, setPreferences] = useState(() => readPreferences(person));
   useEffect(() => {
     if (!live || modal || page === "settings") return;
     let active = true;
@@ -299,7 +222,6 @@ export default function App({ live = null }) {
     };
   }, [live, modal, page]);
   const active = state.tenancies.filter((t) => !t.archived);
-  const occupied = new Set(active.map((t) => t.roomId)).size;
   const alerts = active.filter((t) => reminder(t, state.settings.months));
   const open = state.invoices.filter((i) => balance(i, state.payments) > 0);
   const room = (t) => unitLabel(state.rooms.find((r) => r.id === t.roomId));
@@ -320,7 +242,7 @@ export default function App({ live = null }) {
       );
     }
     setModal(null);
-    toast.success("Saved in this browser");
+    toast.success(forms[modal?.type ?? "settings"].saved);
   }
   function navigate(p) {
     if (live) setWarning("");
@@ -334,25 +256,47 @@ export default function App({ live = null }) {
     setSelected(t.id);
     window.scrollTo(0, 0);
   }
-  function show(type, id) {
-    setError("");
-    if (type === "invoice") {
-      if (!active.length) {
-        toast.info("Add a tenancy first.");
-        return;
-      }
-      setInvoiceTenant(id || active[0].id);
-    }
+  function show(type, id, hint = "") {
+    // Without a tenant or a free unit, open the form that has to come first.
+    if (type === "invoice" && !active.length)
+      return show(
+        "tenancy",
+        null,
+        "Add a tenant first. Then you can create the invoice.",
+      );
     if (
       type === "tenancy" &&
       !state.rooms.some((r) => !active.some((t) => t.roomId === r.id))
-    ) {
-      toast.info("Add a unit or archive a departed tenancy first.");
-      return;
-    }
+    )
+      return show(
+        "room",
+        null,
+        state.rooms.length
+          ? "Every unit is occupied. Add another unit, or archive a tenancy that has ended."
+          : "Add a unit first. Then you can add the tenant.",
+      );
+    setError("");
+    if (type === "invoice") setInvoiceTenant(id || active[0].id);
     if (live) setWarning("");
     setDraft(null);
-    setModal({ type, id });
+    setModal({ type, id, hint });
+  }
+  function remember(changes) {
+    // Reads the saved copy, because device registration can finish much later.
+    savePreferences(person, { ...readPreferences(person), ...changes });
+    setPreferences((latest) => ({ ...latest, ...changes }));
+  }
+  function startStep(step) {
+    if (step === "unit") return show("room");
+    if (step === "tenant") return show("tenancy");
+    if (step === "payment") {
+      const due = open.toSorted((a, b) => a.due.localeCompare(b.due))[0];
+      return due ? show("payment", due.id) : show("invoice");
+    }
+    if (step === "invoice") return show("invoice");
+    // Without device notifications, seeing the reminder times is the whole step.
+    if (!canEnableDevice) remember({ timesChecked: true });
+    navigate("settings");
   }
   function invoiceAction(i) {
     return balance(i, state.payments) > 0 ? (
@@ -382,7 +326,12 @@ export default function App({ live = null }) {
     );
   }
   function Invoices({ items }) {
-    if (!items.length) return <Empty>No invoices here yet.</Empty>;
+    if (!items.length)
+      return (
+        <Empty title="No invoices yet">
+          Create an invoice to show what a tenant owes and when.
+        </Empty>
+      );
     return (
       <>
         <div className="desktop-invoices">
@@ -409,15 +358,15 @@ export default function App({ live = null }) {
                       onClick={() => show("document", i.id)}
                     >
                       <div className="person-name">{i.name}</div>
-                      <div className="quiet text-[10px]">
+                      <div className="quiet">
                         {i.number} · {i.room}
                       </div>
                     </button>
                   </TableCell>
-                  <TableCell className="text-xs text-[#788371]">
+                  <TableCell className="text-sm text-muted-foreground">
                     {date(i.due)}
                   </TableCell>
-                  <TableCell className="text-xs font-medium tabular-nums">
+                  <TableCell className="text-sm font-medium tabular-nums">
                     {money(balance(i, state.payments), i.currency)}
                   </TableCell>
                   <TableCell>{invoiceStatus(i)}</TableCell>
@@ -438,7 +387,7 @@ export default function App({ live = null }) {
                   onClick={() => show("document", i.id)}
                 >
                   <div className="person-name">{i.name}</div>
-                  <div className="quiet text-[10px]">
+                  <div className="quiet">
                     {i.number} · {i.room}
                   </div>
                 </button>
@@ -449,7 +398,7 @@ export default function App({ live = null }) {
                   <div className="text-sm font-semibold tabular-nums">
                     {money(balance(i, state.payments), i.currency)}
                   </div>
-                  <div className="quiet text-[10px]">Due {date(i.due)}</div>
+                  <div className="quiet">Due {date(i.due)}</div>
                 </div>
                 {invoiceAction(i)}
               </div>
@@ -459,184 +408,33 @@ export default function App({ live = null }) {
       </>
     );
   }
-  function Overview() {
-    return (
-      <>
-        <Heading
-          eyebrow="YOUR RENTAL WORKSPACE"
-          title="Overview"
-          description="Your rental units, payments and upcoming renewals — all together."
-        >
-          <Button onClick={() => show("tenancy")}>
-            <Plus />
-            Add tenancy
-          </Button>
-        </Heading>
-        <div className="stats-grid">
-          {[
-            [
-              "Units occupied",
-              `${occupied}`,
-              `of ${state.rooms.length} units`,
-              DoorOpen,
-              `${state.rooms.length - occupied} available`,
-            ],
-            [
-              "Payments to follow up",
-              String(open.length).padStart(2, "0"),
-              "outstanding invoices",
-              Wallet,
-              "External payments only",
-            ],
-            [
-              "Upcoming renewals",
-              String(alerts.length).padStart(2, "0"),
-              "need your attention",
-              CalendarClock,
-              "Based on reminder settings",
-            ],
-            [
-              "Payments recorded",
-              String(
-                state.payments.filter((p) => !p.reversedAt).length,
-              ).padStart(2, "0"),
-              "externally verified",
-              CheckCircle2,
-              "Receipts available",
-            ],
-          ].map(([label, value, unit, Icon, note]) => (
-            <div className="stat-card" key={label}>
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-[11px] font-medium text-[#7c8877]">
-                  {label}
-                </span>
-                <span className="stat-icon">
-                  <Icon />
-                </span>
-              </div>
-              <div className="stat-value">
-                {value}
-                <span className="text-[11px] text-[#899382] font-normal tracking-normal ml-2">
-                  {unit}
-                </span>
-              </div>
-              <div className="text-[10px] text-[#91a085]">{note}</div>
-            </div>
-          ))}
-        </div>
-        <div className="dashboard-grid">
-          <Surface
-            title={
-              <span className="flex items-center gap-2">
-                Needs your attention<Pill tone="amber">{alerts.length}</Pill>
-              </span>
-            }
-            action={
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate("reminders")}
-              >
-                View all
-                <ArrowRight className="size-3.5" />
-              </Button>
-            }
-          >
-            {alerts.slice(0, 3).map((t) => (
-              <div className="attention-row" key={t.id}>
-                <Person
-                  name={t.name}
-                  sub={`${room(t)} · Ends ${date(t.end)}`}
-                />
-                <div className="text-right">
-                  <Pill tone="amber">
-                    {reminder(t, state.settings.months).replace(
-                      " renewal reminder",
-                      " notice",
-                    )}
-                  </Pill>
-                  <button
-                    className="flex items-center gap-1 text-[10px] text-[#7e8b75] mt-2 ml-auto"
-                    onClick={() => view(t)}
-                  >
-                    Review tenancy
-                    <ChevronRight className="size-3" />
-                  </button>
-                </div>
-              </div>
-            ))}
-            {!alerts.length && <Empty>No renewals need attention today.</Empty>}
-          </Surface>
-          <Surface
-            title="Your rental units"
-            action={
-              <Pill>
-                {Math.round((occupied / (state.rooms.length || 1)) * 100)}%
-                occupied
-              </Pill>
-            }
-          >
-            <div className="p-[23px]">
-              <div className="room-map">
-                {state.rooms.map((r, i) => (
-                  <button
-                    key={r.id}
-                    className={
-                      "room-tile " +
-                      (active.some((t) => t.roomId === r.id) ? "" : "vacant")
-                    }
-                    aria-label={`${unitLabel(r)}, ${active.some((t) => t.roomId === r.id) ? "occupied" : "available"}`}
-                    onClick={() => {
-                      const t = active.find((t) => t.roomId === r.id);
-                      t ? view(t) : show("tenancy", r.id);
-                    }}
-                  >
-                    {String(i + 1).padStart(2, "0")}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center justify-between mt-5">
-                <div className="flex gap-4 text-[10px] text-[#8a9680]">
-                  <span>● Occupied</span>
-                  <span>○ Available</span>
-                </div>
-                <button
-                  className="text-[10px] flex gap-1 items-center text-[#5e7850]"
-                  onClick={() => navigate("rooms")}
-                >
-                  Manage units
-                  <ChevronRight className="size-3" />
-                </button>
-              </div>
-            </div>
-          </Surface>
-        </div>
-        <Surface
-          title="Payments to follow up"
+  function NoCards() {
+    if (search)
+      return (
+        <Empty
+          title={`Nothing matches “${search}”`}
           action={
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate("payments")}
-            >
-              All payments
-              <ArrowRight className="size-3.5" />
+            <Button variant="outline" onClick={() => setSearch("")}>
+              Clear search
             </Button>
           }
         >
-          <Invoices items={open.slice(0, 4)} />
-        </Surface>
-        <div className="mt-6">
-          <Notice>
-            <strong className="text-[#536d44]">
-              Stay ahead of the next renewal.
-            </strong>{" "}
-            {live
-              ? "Review approaching end dates in Reminders. Phone and email delivery preferences are in Settings."
-              : "In-app reminders are ready. Phone notifications and email need setup before they can reach you and Mum."}
-          </Notice>
-        </div>
-      </>
+          Try a location, a unit name or a tenant.
+        </Empty>
+      );
+    if (filter === "archive")
+      return (
+        <Empty title="No archived tenancies">
+          When a tenant moves out, their details and receipts are kept here.
+        </Empty>
+      );
+    return (
+      <Empty
+        title="No units yet"
+        action={<Button onClick={() => show("room")}>Add unit</Button>}
+      >
+        Add each room, apartment or shop that you rent out.
+      </Empty>
     );
   }
   function Rooms() {
@@ -667,9 +465,8 @@ export default function App({ live = null }) {
     return (
       <>
         <Heading
-          eyebrow="A PLACE FOR EVERY TENANT"
           title="Locations & tenants"
-          description="The important details, from move-in to the next renewal."
+          description="Every unit, who rents it and when the tenancy ends."
         >
           <Button onClick={() => show("room")}>
             <Plus />
@@ -678,7 +475,7 @@ export default function App({ live = null }) {
         </Heading>
         <div className="flex items-center justify-between gap-3 flex-wrap mb-6">
           <div className="relative w-full max-w-sm">
-            <Search className="absolute left-3 top-3 size-4 text-[#8b9684]" />
+            <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -727,7 +524,7 @@ export default function App({ live = null }) {
                     <h2 className="text-base font-semibold mt-5 tracking-tight">
                       {r.name}
                     </h2>
-                    <p className="quiet text-[11px] mt-1">
+                    <p className="quiet mt-1">
                       {[r.kind || "Room", r.note].filter(Boolean).join(" · ")}
                     </p>
                     <Button
@@ -742,7 +539,7 @@ export default function App({ live = null }) {
                       <>
                         <Person name={t.name} sub={`${t.term}-year tenancy`} />
                         <div className="room-detail-line mt-5">
-                          <span className="text-[#8b9684]">
+                          <span className="text-muted-foreground">
                             Rent per {t.frequency}
                           </span>
                           <span className="font-medium">
@@ -750,7 +547,7 @@ export default function App({ live = null }) {
                           </span>
                         </div>
                         <div className="room-detail-line">
-                          <span className="text-[#8b9684]">Tenancy ends</span>
+                          <span className="text-muted-foreground">Tenancy ends</span>
                           <span>{date(t.end)}</span>
                         </div>
                         <Button
@@ -778,7 +575,7 @@ export default function App({ live = null }) {
                           onClick={() => show("tenancy", r.id)}
                         >
                           <Plus />
-                          Add tenancy
+                          Add tenant
                         </Button>
                       </>
                     )}
@@ -787,7 +584,7 @@ export default function App({ live = null }) {
               </div>
             </section>
           ))}
-        {!cards.length && <Empty>No records match your search.</Empty>}
+        {!cards.length && NoCards()}
       </>
     );
   }
@@ -812,12 +609,11 @@ export default function App({ live = null }) {
           Locations & tenants
         </Button>
         <Heading
-          eyebrow={room(t).toUpperCase()}
           title={t.name}
           description={
             t.archived
-              ? "Archived tenancy · history retained"
-              : `${t.term}-year tenancy · ${remaining(t)}`
+              ? `${room(t)} · Archived tenancy, history kept`
+              : `${room(t)} · ${t.term}-year tenancy · ${remaining(t)}`
           }
         >
           <Pill tone={t.archived ? "gray" : ""}>
@@ -912,9 +708,8 @@ export default function App({ live = null }) {
     return (
       <>
         <Heading
-          eyebrow="A CLEAR PAPER TRAIL"
           title="Invoices & payments"
-          description="Create an invoice. Verify funds externally. Record the payment."
+          description="Create an invoice, check the money has arrived, then record it."
         >
           <Button onClick={() => show("invoice")}>
             <Plus />
@@ -943,7 +738,7 @@ export default function App({ live = null }) {
                     sub={`${p.receipt} · ${date(p.date)} · Verified by ${adminLabel(p.admin)}`}
                   />
                   <div className="text-right">
-                    <p className="text-xs font-semibold mb-1">
+                    <p className="text-sm font-semibold mb-1">
                       {money(p.amount, i.currency)}
                     </p>
                     {p.reversedAt && <Pill tone="gray">Reversed</Pill>}
@@ -960,8 +755,8 @@ export default function App({ live = null }) {
               );
             })
           ) : (
-            <Empty>
-              Receipts appear after you record an externally verified payment.
+            <Empty title="No payments yet">
+              A receipt appears here each time you record a payment.
             </Empty>
           )}
         </Surface>
@@ -969,12 +764,14 @@ export default function App({ live = null }) {
     );
   }
   function Reminders() {
+    const later = active
+      .filter((t) => !reminder(t, state.settings.months))
+      .sort((a, b) => a.end.localeCompare(b.end));
     return (
       <>
         <Heading
-          eyebrow="STAY ONE STEP AHEAD"
           title="Renewal reminders"
-          description="A timely nudge, with all the details close at hand."
+          description="Tenancies that end soon, so you can renew or plan ahead."
         >
           <Button variant="outline" onClick={() => navigate("settings")}>
             <Settings2 />
@@ -1014,29 +811,38 @@ export default function App({ live = null }) {
                 <div className="mt-2">
                   <Button variant="ghost" size="sm" onClick={() => view(t)}>
                     Review
-                    <ChevronRight />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Renew tenancy for ${t.name}`}
+                    onClick={() => show("renew", t.id)}
+                  >
+                    Renew
                   </Button>
                 </div>
               </div>
             </div>
           ))}
           {!alerts.length && (
-            <Empty>All caught up. No renewals need attention.</Empty>
+            <Empty title="No renewals waiting">
+              Tenancies show here {state.settings.months.join(" and ")} months
+              before they end.
+            </Empty>
           )}
         </Surface>
         <Surface className="mt-6" title="Coming later">
-          {active
-            .filter((t) => !reminder(t, state.settings.months))
-            .sort((a, b) => a.end.localeCompare(b.end))
-            .map((t) => (
-              <div className="attention-row" key={t.id}>
-                <Person
-                  name={t.name}
-                  sub={`${room(t)} · Ends ${date(t.end)}`}
-                />
-                <span className="quiet text-right">{remaining(t)}</span>
-              </div>
-            ))}
+          {later.map((t) => (
+            <div className="attention-row" key={t.id}>
+              <Person name={t.name} sub={`${room(t)} · Ends ${date(t.end)}`} />
+              <span className="quiet text-right">{remaining(t)}</span>
+            </div>
+          ))}
+          {!later.length && (
+            <Empty title="No later tenancies">
+              Tenancies that end further ahead are listed here.
+            </Empty>
+          )}
         </Surface>
       </>
     );
@@ -1045,9 +851,8 @@ export default function App({ live = null }) {
     return (
       <>
         <Heading
-          eyebrow="YOUR WORKSPACE, YOUR WAY"
           title="Settings"
-          description="Manage access details and renewal reminders for your family team."
+          description="Reminder times, administrators and a copy of your records."
         />
         {live?.keySetupUrl && (
           <p className="mb-5">
@@ -1114,13 +919,13 @@ export default function App({ live = null }) {
                   <div className="flex items-center gap-3">
                     <Smartphone className="size-4 text-[#819577]" />
                     <div>
-                      <label htmlFor="push" className="text-xs font-medium">
+                      <label htmlFor="push" className="text-sm font-medium">
                         Phone notifications
                       </label>
-                      <p className="quiet text-[10px]">
+                      <p className="quiet">
                         {live?.initial.delivery.push
-                          ? "Provider configured"
-                          : "Preferred · setup required"}
+                          ? "Ready to use"
+                          : "Not set up yet"}
                       </p>
                     </div>
                   </div>
@@ -1134,13 +939,13 @@ export default function App({ live = null }) {
                   <div className="flex items-center gap-3">
                     <Mail className="size-4 text-[#819577]" />
                     <div>
-                      <label htmlFor="email" className="text-xs font-medium">
-                        Email fallback
+                      <label htmlFor="email" className="text-sm font-medium">
+                        Email reminders
                       </label>
-                      <p className="quiet text-[10px]">
+                      <p className="quiet">
                         {live?.initial.delivery.email
-                          ? "Provider configured"
-                          : "Setup required"}
+                          ? "Ready to use"
+                          : "Not set up yet"}
                       </p>
                     </div>
                   </div>
@@ -1152,10 +957,10 @@ export default function App({ live = null }) {
                 </div>
                 <Notice>
                   {live
-                    ? "Provider acceptance is recorded by the server. Verify delivery on each recipient’s device."
+                    ? "After you turn reminders on, check that each person really receives them."
                     : "Demo preferences only. In-app reminders remain available."}
                 </Notice>
-                {live?.initial.actor.notify && live.initial.delivery.push && (
+                {canEnableDevice && (
                   <Button
                     type="button"
                     variant="outline"
@@ -1164,7 +969,8 @@ export default function App({ live = null }) {
                         await live.registerDevice(
                           live.initial.delivery.publicKey,
                         );
-                        toast.success("Device registered for reminders");
+                        remember({ deviceEnabled: true });
+                        toast.success("Reminders are on for this device");
                       } catch (e) {
                         toast.error(e.message);
                       }
@@ -1173,13 +979,10 @@ export default function App({ live = null }) {
                     Enable reminders on this device
                   </Button>
                 )}
-                <div>
-                  <p className="text-xs font-medium mb-2">Tenant messaging</p>
-                  <p className="form-note">
-                    SMS and WhatsApp are reserved for a later phase. Tenant
-                    delivery stays disabled.
-                  </p>
-                </div>
+                <p className="form-note">
+                  Reminders go to administrators only. Tenants are never sent
+                  messages.
+                </p>
               </div>
             </Surface>
             <Surface title="Administrators & currency">
@@ -1192,7 +995,7 @@ export default function App({ live = null }) {
                     type="email"
                     name={"admin" + i}
                     defaultValue={a.email}
-                    placeholder="Email for future fallback"
+                    placeholder="name@example.com"
                   />
                 ))}
                 <p className="form-note">
@@ -1245,6 +1048,22 @@ export default function App({ live = null }) {
             </Button>
           </div>
         </Surface>
+        <Surface className="mt-7" title="Getting started">
+          <div className="p-6">
+            <p className="form-note mb-5">
+              See the welcome message and the set-up steps on Overview again.
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                remember({ welcomed: false, hidden: false });
+                navigate("overview");
+              }}
+            >
+              Show the welcome guide again
+            </Button>
+          </div>
+        </Surface>
       </>
     );
   }
@@ -1278,7 +1097,7 @@ export default function App({ live = null }) {
         if (["archive", "void", "reverse"].includes(type))
           data.confirmed = f.has("confirmed");
         const result = await send({ type, id: modal.id || null, data });
-        if (type === "renew") setSelected(result.selectedId);
+        if (type === "renew") view({ id: result.selectedId });
         return;
       }
       if (type === "room") {
@@ -1381,7 +1200,7 @@ export default function App({ live = null }) {
           delete next.archivedAt;
           s.tenancies.push(next);
         });
-        setSelected(id);
+        view({ id });
       }
     } catch (err) {
       setError(err.message);
@@ -1452,11 +1271,11 @@ export default function App({ live = null }) {
         };
         return (
           <>
-            <p className="form-note mb-5">
-              {live
-                ? "Enter the agreed rental terms and tenant contact details."
-                : "Demo workspace · Use fictional contact details."}
-            </p>
+            {!live && (
+              <p className="form-note mb-5">
+                Demo workspace. Use fictional contact details.
+              </p>
+            )}
             <div className="form-grid">
               <Field label="Rental unit">
                 <Select name="roomId" defaultValue={values.roomId}>
@@ -1644,9 +1463,9 @@ export default function App({ live = null }) {
               required
               maxLength={120}
             />
-            <label className="flex items-start gap-3 text-xs leading-6">
+            <label className="check-row">
               <input
-                className="mt-1.5 accent-[#285d46] size-4 shrink-0"
+                className="accent-[#285d46]"
                 type="checkbox"
                 name="verified"
                 required
@@ -1654,9 +1473,9 @@ export default function App({ live = null }) {
               I checked the external account and verified that these funds were
               received.
             </label>
-            <label className="flex items-start gap-3 text-xs leading-6">
+            <label className="check-row">
               <input
-                className="mt-1.5 accent-[#285d46] size-4 shrink-0"
+                className="accent-[#285d46]"
                 type="checkbox"
                 name="split"
               />
@@ -1681,12 +1500,12 @@ export default function App({ live = null }) {
               required
               maxLength={200}
             />
-            <label className="flex gap-3 items-center text-xs">
+            <label className="check-row">
               <input
                 type="checkbox"
                 name="confirmed"
                 required
-                className="size-4 accent-[#285d46]"
+                className="accent-[#285d46]"
               />
               I understand this cannot be undone.
             </label>
@@ -1700,12 +1519,12 @@ export default function App({ live = null }) {
               Archive {t.name} and make {room(t)} available? Contacts, invoices
               and receipts stay in the archive.
             </p>
-            <label className="flex gap-3 items-center text-xs">
+            <label className="check-row">
               <input
                 type="checkbox"
                 name="confirmed"
                 required
-                className="size-4 accent-[#285d46]"
+                className="accent-[#285d46]"
               />
               I confirm this tenant has departed.
             </label>
@@ -1743,30 +1562,6 @@ export default function App({ live = null }) {
         return null;
     }
   }
-  const titles = {
-    room: "Add a rental unit",
-    tenancy: "Add a tenancy",
-    edit: "Edit tenancy",
-    invoice: "Create invoice",
-    payment: "Record verified payment",
-    archive: "Archive tenancy",
-    renew: "Renew tenancy",
-    document: "Invoice",
-    receipt: "Payment receipt",
-    void: "Void invoice",
-    reverse: "Reverse payment",
-  };
-  const submits = {
-    room: "Save unit",
-    tenancy: "Save tenancy",
-    edit: "Save changes",
-    invoice: "Create invoice",
-    payment: "Record payment & create receipt",
-    archive: "Archive tenancy",
-    renew: "Renew tenancy",
-    void: "Void invoice",
-    reverse: "Reverse payment",
-  };
   return (
     <>
       <aside className="app-sidebar">
@@ -1775,7 +1570,7 @@ export default function App({ live = null }) {
             <Building2 className="size-5" />
           </div>
           <span className="brand-name">
-            RentKeep<span className="text-[#87a778]">.</span>
+            RentKeep<span className="text-[#5f8a4d]">.</span>
           </span>
         </div>
         <div className="org-switch">
@@ -1783,12 +1578,11 @@ export default function App({ live = null }) {
             <Building2 className="size-4" />
           </div>
           <div className="flex-1">
-            <p className="text-[11px] font-semibold">P&O Enterprise</p>
-            <p className="text-[9px] text-[#95a08b] mt-1">Rental workspace</p>
+            <p className="text-sm font-semibold">P&O Enterprise</p>
+            <p className="text-xs text-muted-foreground mt-1">Rental workspace</p>
           </div>
-          <ChevronDown className="size-3 text-[#a2ac99]" />
         </div>
-        <div className="nav-caption">WORKSPACE</div>
+        <div className="nav-caption">Workspace</div>
         <nav aria-label="Main navigation">
           {nav.map(([k, Icon, label]) => (
             <button
@@ -1800,7 +1594,7 @@ export default function App({ live = null }) {
               <Icon />
               {label}
               {k === "reminders" && alerts.length > 0 && (
-                <span className="ml-auto text-[10px] bg-[#f2e9d6] text-[#99805b] rounded px-1.5 py-0.5">
+                <span className="ml-auto text-xs bg-[#f2e9d6] text-[#7a5a1e] rounded px-1.5 py-0.5">
                   {alerts.length}
                 </span>
               )}
@@ -1809,11 +1603,11 @@ export default function App({ live = null }) {
         </nav>
         <div className="sidebar-bottom">
           <div className="p-4 bg-[#f7f9f4] rounded-lg border border-[#e8eddf] mb-5">
-            <div className="flex gap-2 text-[11px] font-medium text-[#748968]">
+            <div className="flex gap-2 text-sm font-medium text-muted-foreground">
               <Info className="size-3.5" />
               {live ? "Family workspace" : "Demo workspace"}
             </div>
-            <p className="text-[10px] leading-5 text-[#9aa58e] mt-2">
+            <p className="text-xs leading-5 text-muted-foreground mt-2">
               {live
                 ? "Shared records · Ghana"
                 : "Fictional records · This browser only"}
@@ -1821,22 +1615,22 @@ export default function App({ live = null }) {
           </div>
           <div className="flex items-center gap-3 border-t pt-5 px-2">
             <Avatar className="size-8">
-              <AvatarFallback className="text-[10px] bg-[#eaf0e4] text-[#718660]">
+              <AvatarFallback className="text-xs bg-[#eaf0e4] text-muted-foreground">
                 PO
               </AvatarFallback>
             </Avatar>
             <div>
-              <p className="text-[11px] font-medium">
+              <p className="text-sm font-medium">
                 {live?.initial.actor.name || "Family team"}
               </p>
-              <p className="text-[9px] text-[#94a087] mt-1">Administrators</p>
+              <p className="text-xs text-muted-foreground mt-1">Administrators</p>
             </div>
           </div>
         </div>
       </aside>
       <div className="app-shell">
         <header className="topbar">
-          <div className="flex items-center gap-2 text-[12px] text-[#99a28f]">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Building2 className="size-4" />
             <span className="desktop-only">Workspace</span>
             <ChevronRight className="size-3 desktop-only" />
@@ -1845,12 +1639,14 @@ export default function App({ live = null }) {
             </span>
           </div>
           <div className="flex items-center gap-4">
-            <span className="desktop-only text-[11px] text-[#98a18f]">
+            <span className="desktop-only text-sm text-muted-foreground">
               {date(today())}
             </span>
-            <Pill tone={live ? "" : "amber"}>
-              {live ? "Shared workspace" : "Fictional demo"}
-            </Pill>
+            <span className={live ? "desktop-only" : undefined}>
+              <Pill tone={live ? "" : "amber"}>
+                {live ? "Shared workspace" : "Fictional demo"}
+              </Pill>
+            </span>
             {live && (
               <Button variant="ghost" size="sm" onClick={live.signOut}>
                 Sign out
@@ -1879,7 +1675,21 @@ export default function App({ live = null }) {
           {selected
             ? Detail()
             : page === "overview"
-              ? Overview()
+              ? (
+                  <Overview
+                    state={state}
+                    preferences={preferences}
+                    canEnableDevice={canEnableDevice}
+                    onShow={show}
+                    onView={(id) => view({ id })}
+                    onNavigate={navigate}
+                    onStep={startStep}
+                    onHideGuide={() => {
+                      remember({ hidden: true });
+                      toast.info("You can show the guide again from Settings.");
+                    }}
+                  />
+                )
               : page === "rooms"
                 ? Rooms()
                 : page === "payments"
@@ -1907,6 +1717,15 @@ export default function App({ live = null }) {
           </button>
         ))}
       </nav>
+      <Welcome
+        open={!preferences.welcomed && !modal}
+        name={preferences.name}
+        isNew={!state.rooms.length}
+        onFinish={({ name, start }) => {
+          remember({ welcomed: true, name });
+          if (start && !state.rooms.length) show("room");
+        }}
+      />
       <Dialog
         open={!!modal}
         onOpenChange={(open) => {
@@ -1919,14 +1738,10 @@ export default function App({ live = null }) {
             <DialogTitle className="text-xl tracking-tight">
               {modal?.type === "room" && modal.id
                 ? "Edit unit"
-                : titles[modal?.type]}
+                : forms[modal?.type]?.title}
             </DialogTitle>
-            <DialogDescription className="text-xs">
-              {["document", "receipt"].includes(modal?.type)
-                ? live
-                  ? "A printable record from your shared workspace."
-                  : "A printable record from your demo workspace."
-                : "Keep the details accurate and the next step simple."}
+            <DialogDescription>
+              {modal?.hint || forms[modal?.type]?.description}
             </DialogDescription>
           </DialogHeader>
           {["document", "receipt"].includes(modal?.type) ? (
@@ -1992,7 +1807,7 @@ export default function App({ live = null }) {
                   Cancel
                 </Button>
                 <Button disabled={saving} type="submit">
-                  {saving ? "Saving…" : submits[modal?.type]}
+                  {saving ? "Saving…" : forms[modal?.type]?.submit}
                 </Button>
               </div>
             </form>
@@ -2014,7 +1829,7 @@ function Receipt({ invoice: i, payment: p, state, live }) {
     : i.voidedAt && ["Void", i.voidedAt, i.voidReason];
   return (
     <article className="receipt-paper">
-      <p className="eyebrow">P&O ENTERPRISE · RENTKEEP</p>
+      <p className="quiet">P&O Enterprise</p>
       <h1>{p ? "Payment receipt" : "Invoice"}</h1>
       {!live && <Pill tone="amber">Fictional demo document</Pill>}
       {cancelled && (
@@ -2047,7 +1862,7 @@ function Receipt({ invoice: i, payment: p, state, live }) {
             <br />
             Invoice: {i.number}
           </p>
-          <p className="text-xs mt-4">
+          <p className="text-sm mt-4">
             {cancelled
               ? "This payment was reversed. This document is not proof of payment."
               : "Administrator confirmed receipt of funds externally."}
@@ -2060,13 +1875,13 @@ function Receipt({ invoice: i, payment: p, state, live }) {
             <br />
             Outstanding: {money(balance(i, state.payments), i.currency)}
           </p>
-          <p className="text-xs font-semibold mt-4">
+          <p className="text-sm font-semibold mt-4">
             This invoice is not proof of payment.
           </p>
         </>
       )}
       <hr className="receipt-rule" />
-      <p className="quiet text-[10px]">
+      <p className="quiet">
         {live ? "P&O Enterprise · Ghana" : "Fictional demonstration document."}
       </p>
     </article>
