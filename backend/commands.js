@@ -6,6 +6,8 @@ import {
   saveUnit,
   unitLabel,
   unitTypes,
+  voidInvoice,
+  reversePayment,
 } from "../src/domain.js";
 
 const name = z.string().trim().min(1).max(100);
@@ -29,7 +31,13 @@ const details = z.object({
   rent: amount,
   frequency: z.enum(["year", "month", "tenancy"]),
 });
+const correction = z.object({
+  reason: z.string().trim().min(1).max(200),
+  confirmed: z.literal(true),
+});
 const schemas = {
+  void: correction,
+  reverse: correction,
   room: z.object({
     name,
     location: name.optional(),
@@ -151,6 +159,7 @@ export function executeCommand(state, action, actor) {
       if (
         state.payments.some(
           (p) =>
+            !p.reversedAt &&
             p.method === d.method &&
             p.reference.toLowerCase() === d.reference.toLowerCase(),
         )
@@ -164,6 +173,12 @@ export function executeCommand(state, action, actor) {
       });
       break;
     }
+    case "void":
+      voidInvoice(state, action.id, { reason: d.reason, by: actor.id });
+      break;
+    case "reverse":
+      reversePayment(state, action.id, { reason: d.reason, by: actor.id });
+      break;
     case "settings":
       Object.assign(state.settings, d, {
         months: [...new Set(d.months)].sort((a, b) => b - a),

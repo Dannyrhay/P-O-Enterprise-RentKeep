@@ -67,7 +67,8 @@ export async function writeCommand(db, admins, actor, request) {
     await db.query("COMMIT");
     return { data: row.data, revision, selectedId };
   } catch (e) {
-    await db.query("ROLLBACK");
+    // On a lost connection this fails too; the first error is the useful one.
+    await db.query("ROLLBACK").catch(() => {});
     throw e;
   }
 }

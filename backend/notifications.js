@@ -47,14 +47,18 @@ export async function enqueue(db, state, admins, now = today()) {
       const key = createHash("sha256")
         .update(JSON.stringify([tenancy.id, tenancy.end, window, person.id]))
         .digest("hex");
+      // A cancelled reminder that applies again (for example after an end date
+      // is corrected) becomes pending. Sent and failed reminders are kept.
       await db.query(
-        "INSERT INTO rentkeep.deliveries(event_key,recipient,tenancy_id,end_date,window_months) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+        "INSERT INTO rentkeep.deliveries(event_key,recipient,tenancy_id,end_date,window_months) VALUES($1,$2,$3,$4,$5) ON CONFLICT(event_key) DO UPDATE SET status='pending',attempts=0,next_attempt=now() WHERE deliveries.status='superseded'",
         [key, person.email, tenancy.id, tenancy.end, window],
       );
     }
   }
 }
+const NO_CHANNEL = "NO_CHANNEL";
 export async function deliver(db, event, settings, env = process.env) {
+  let attempted = false;
   const payload = JSON.stringify({
     title: "RentKeep renewal reminder",
     body: "A tenancy needs review. Open RentKeep for details.",
@@ -70,6 +74,7 @@ export async function deliver(db, event, settings, env = process.env) {
       [event.recipient],
     );
     for (const { subscription } of rows) {
+      attempted = true;
       try {
         await webpush.sendNotification(
           validateSubscription(subscription),
@@ -95,6 +100,7 @@ export async function deliver(db, event, settings, env = process.env) {
     }
   }
   if (settings.email && env.RESEND_API_KEY && env.EMAIL_FROM) {
+    attempted = true;
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -112,11 +118,17 @@ export async function deliver(db, event, settings, env = process.env) {
     });
     if (response.ok) return "email";
   }
+  if (!attempted)
+    throw Object.assign(Error("No reminder channel is set up."), {
+      code: NO_CHANNEL,
+    });
   throw Error("No provider accepted the reminder.");
 }
+// Makes at most one delivery attempt per run. Cancelled reminders and those
+// waiting for setup are skipped so they cannot hold up one that can be sent.
 export async function dispatch(db, state, admins, sender = deliver) {
   const { rows } = await db.query(
-    "SELECT * FROM rentkeep.deliveries WHERE status='pending' AND next_attempt<=now() ORDER BY next_attempt LIMIT 1",
+    "SELECT * FROM rentkeep.deliveries WHERE status='pending' AND next_attempt<=now() ORDER BY next_attempt LIMIT 50",
   );
   for (const event of rows) {
     const latest =
@@ -152,11 +164,20 @@ export async function dispatch(db, state, admins, sender = deliver) {
         "UPDATE rentkeep.deliveries SET status='accepted',channel=$2,accepted_at=now(),attempts=attempts+1 WHERE event_key=$1",
         [event.event_key, channel],
       );
-    } catch {
+    } catch (e) {
+      if (e.code === NO_CHANNEL) {
+        // Nothing was tried, so wait for setup without using up attempts.
+        await db.query(
+          "UPDATE rentkeep.deliveries SET next_attempt=now()+interval '1 hour' WHERE event_key=$1",
+          [event.event_key],
+        );
+        continue;
+      }
       await db.query(
         "UPDATE rentkeep.deliveries SET attempts=attempts+1,next_attempt=now()+interval '1 hour',status=CASE WHEN attempts>=23 THEN 'failed' ELSE 'pending' END WHERE event_key=$1",
         [event.event_key],
       );
     }
+    return;
   }
 }
