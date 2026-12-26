@@ -58,10 +58,13 @@ function useSpots({ target, page }) {
     observer.observe(document.body);
     window.addEventListener("resize", handleResize);
     window.addEventListener("scroll", update, { passive: true });
+    // A page that just opened is still rising into place.
+    document.addEventListener("animationend", update);
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("scroll", update);
+      document.removeEventListener("animationend", update);
     };
   }, [target, page]);
   return spots;

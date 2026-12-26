@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ArrowRight } from "lucide-react";
+import Street from "../components/Street";
 import { money, monthName, shortMoney } from "../format.js";
 
 const SMALLEST_BAR_PERCENT = 4;
@@ -13,7 +14,10 @@ export default function IncomeChart({ months, currency, onOpenPayments }) {
   const height = (amount) =>
     amount ? Math.max(SMALLEST_BAR_PERCENT, (amount / highest) * 100) : 0;
   return (
-    <section className="income" aria-labelledby="income-title">
+    <section
+      className={highest > 0 ? "income" : "income is-empty"}
+      aria-labelledby="income-title"
+    >
       <div className="income-figure" aria-live="polite">
         <h2 id="income-title">
           {selected === current
@@ -47,10 +51,13 @@ export default function IncomeChart({ months, currency, onOpenPayments }) {
           ))}
         </div>
       ) : (
-        <p className="income-empty">
-          No payments in the last six months. Each one you record adds to this
-          chart.
-        </p>
+        <>
+          <p className="income-empty">
+            No payments in the last six months. Each one you record adds to
+            this chart.
+          </p>
+          <Street className="income-art" viewBox="452 48 690 312" />
+        </>
       )}
       <div className="income-foot">
         {highest > 0 && (

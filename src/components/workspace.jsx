@@ -3,7 +3,7 @@ import React from "react";
 import { CheckCircle2, Info } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
-import { initials } from "../format.js";
+import { avatarTone, initials } from "../format.js";
 
 export function Pill({ children, tone = "" }) {
   return <span className={"status-pill " + tone}>{children}</span>;
@@ -12,7 +12,9 @@ export function Person({ name, sub }) {
   return (
     <div className="flex items-center gap-3">
       <Avatar className="attention-avatar size-9">
-        <AvatarFallback className="avatar-fallback text-xs">
+        <AvatarFallback
+          className={`avatar-fallback tone-${avatarTone(name)} text-xs`}
+        >
           {initials(name)}
         </AvatarFallback>
       </Avatar>

@@ -56,8 +56,22 @@ export async function enqueue(db, state, admins, now = today()) {
     }
   }
 }
-const NO_CHANNEL = "NO_CHANNEL";
+export const NO_CHANNEL = "NO_CHANNEL";
 const MAX_DEVICES = 10;
+const renewalText = {
+  title: "RentKeep renewal reminder",
+  body: "A tenancy needs review. Open RentKeep for details.",
+  email:
+    "A tenancy needs review. Sign in to your RentKeep workspace for the details.",
+};
+const testText = {
+  title: "RentKeep test reminder",
+  body: "Reminders work here. You will hear from us before a tenancy ends.",
+  email:
+    "Reminders work at this address. You will hear from us before a tenancy ends.",
+  // Kept apart, so a test never replaces a real reminder on the phone.
+  tag: "rentkeep-test",
+};
 export async function deliver(
   db,
   event,
@@ -66,10 +80,8 @@ export async function deliver(
   push = webpush.sendNotification,
 ) {
   let attempted = false;
-  const payload = JSON.stringify({
-    title: "RentKeep renewal reminder",
-    body: "A tenancy needs review. Open RentKeep for details.",
-  });
+  const { email, ...message } = event.isTest ? testText : renewalText;
+  const payload = JSON.stringify(message);
   if (
     settings.push &&
     env.VAPID_PRIVATE_KEY &&
@@ -103,6 +115,9 @@ export async function deliver(
         "DELETE FROM rentkeep.devices WHERE endpoint=ANY($1::text[])",
         [gone],
       );
+    // Codes only: the full errors contain each phone's private address.
+    for (const { reason } of results.filter((r) => r.status === "rejected"))
+      console.error("Push refused:", reason?.statusCode || reason?.code || "-");
     if (results.some((r) => r.status === "fulfilled")) return "push";
     attempted = rows.length > 0;
   }
@@ -118,12 +133,13 @@ export async function deliver(
       body: JSON.stringify({
         from: env.EMAIL_FROM,
         to: [event.recipient],
-        subject: "RentKeep renewal reminder",
-        text: "A tenancy needs review. Sign in to your RentKeep workspace for the details.",
+        subject: message.title,
+        text: email,
       }),
       signal: AbortSignal.timeout(8000),
     });
     if (response.ok) return "email";
+    console.error("Email refused:", response.status);
   }
   if (!attempted)
     throw Object.assign(Error("No reminder channel is set up."), {

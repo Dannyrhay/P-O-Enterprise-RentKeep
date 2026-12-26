@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import App from "./App";
-import SignIn from "./SignIn";
+import Gate, { OPENING_MS } from "./gate/Gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { subscribeDevice } from "./subscribeDevice";
@@ -23,16 +23,47 @@ async function api(path, body) {
   }
   return response.status === 204 ? null : response.json();
 }
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** The key is 43 characters, so people can check what they pasted. */
+function KeyField() {
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <div className="input-label">
+      <label htmlFor="sign-in-key">Private sign-in key</label>
+      <div className="key-field">
+        <Input
+          id="sign-in-key"
+          name="key"
+          type={isShown ? "text" : "password"}
+          autoComplete="current-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+        />
+        <button
+          type="button"
+          aria-label={isShown ? "Hide key" : "Show key"}
+          onClick={() => setIsShown(!isShown)}
+        >
+          {isShown ? "Hide" : "Show"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function RailwayWorkspace() {
   const [workspace, setWorkspace] = useState(null),
-    [busy, setBusy] = useState(true),
+    [isOpening, setIsOpening] = useState(true),
+    [isChecking, setIsChecking] = useState(false),
     [message, setMessage] = useState("");
   useEffect(() => {
     let active = true;
     api("workspace")
       .then((v) => active && setWorkspace(v))
       .catch((e) => active && e.status !== 401 && setMessage(e.message))
-      .finally(() => active && setBusy(false));
+      .finally(() => active && setIsOpening(false));
     return () => {
       active = false;
     };
@@ -48,66 +79,69 @@ export default function RailwayWorkspace() {
       throw e;
     }
   }
-  if (workspace)
-    return (
-      <App
-        key={workspace.actor.email}
-        live={{
-          initial: workspace,
-          keySetupUrl: "/key-setup.html",
-          api: request,
-          registerDevice: (key) => subscribeDevice(key, request),
-          signOut: async () => {
-            await request("logout", {});
-            setWorkspace(null);
-            setMessage("");
-          },
-        }}
-      />
-    );
+  async function signIn(e) {
+    e.preventDefault();
+    if (isChecking) return;
+    const data = new FormData(e.currentTarget);
+    setIsChecking(true);
+    setMessage("");
+    try {
+      await api("login", { email: data.get("email"), key: data.get("key") });
+      setIsOpening(true);
+      const [opened] = await Promise.allSettled([
+        api("workspace"),
+        wait(OPENING_MS),
+      ]);
+      if (opened.status === "rejected") throw opened.reason;
+      setWorkspace(opened.value);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsChecking(false);
+      setIsOpening(false);
+    }
+  }
   return (
-    <SignIn
-      title="Sign in"
-      description="Use your administrator email and your private key."
+    <Gate
+      isReady={Boolean(workspace)}
+      isOpening={isOpening}
+      title="Welcome back"
+      description="Sign in with your administrator email and your private key."
       message={message}
+      form={
+        <form className="space-y-4" onSubmit={signIn}>
+          <label className="input-label">
+            Administrator email
+            <Input name="email" type="email" autoComplete="username" required />
+          </label>
+          <KeyField />
+          {/* Not disabled: that would drop keyboard focus. */}
+          <Button
+            size="lg"
+            className="w-full aria-disabled:opacity-60"
+            aria-disabled={isChecking}
+          >
+            {isChecking ? "Checking your key…" : "Sign in"}
+          </Button>
+        </form>
+      }
     >
-      <form
-        className="space-y-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          setBusy(true);
-          setMessage("");
-          try {
-            await api("login", {
-              email: data.get("email"),
-              key: data.get("key"),
-            });
-            setWorkspace(await api("workspace"));
-          } catch (e) {
-            setMessage(e.message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label className="input-label">
-          Administrator email
-          <Input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label className="input-label">
-          Private sign-in key
-          <Input
-            name="key"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <Button size="lg" className="w-full" disabled={busy}>
-          {busy ? "Opening workspace…" : "Sign in"}
-        </Button>
-      </form>
-    </SignIn>
+      {workspace && (
+        <App
+          key={workspace.actor.email}
+          live={{
+            initial: workspace,
+            keySetupUrl: "/key-setup.html",
+            api: request,
+            registerDevice: (key) => subscribeDevice(key, request),
+            signOut: async () => {
+              await request("logout", {});
+              setWorkspace(null);
+              setMessage("");
+            },
+          }}
+        />
+      )}
+    </Gate>
   );
 }

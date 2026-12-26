@@ -7,6 +7,7 @@ import {
 import { listActivity } from "../../backend/activity.js";
 import { snapshot, writeCommand } from "../../backend/store.js";
 import { validateSubscription } from "../../backend/notifications.js";
+import { sendTestReminder } from "../../backend/test-reminder.js";
 const json = (data, status = 200) =>
   Response.json(data, {
     status,
@@ -27,6 +28,7 @@ export async function handleApi(
     getDatabase = database,
     getAdmins = administrators,
     verify = authenticate,
+    sendTest = sendTestReminder,
   } = {},
 ) {
   let db;
@@ -54,7 +56,10 @@ export async function handleApi(
       db = await getDatabase().connect();
       return json({ entries: await listActivity(db, admins) });
     }
-    if (req.method !== "POST" || !["commands", "device"].includes(path))
+    if (
+      req.method !== "POST" ||
+      !["commands", "device", "test-reminder"].includes(path)
+    )
       return json({ error: "Unknown operation." }, 404);
     if (!req.headers.get("content-type")?.startsWith("application/json"))
       return json({ error: "Expected JSON." }, 415);
@@ -66,15 +71,19 @@ export async function handleApi(
     } catch {
       return json({ error: "Invalid JSON." }, 400);
     }
+    if (path !== "commands" && !actor.notify)
+      return json(
+        {
+          error:
+            "External reminders are limited to the first two administrators.",
+        },
+        403,
+      );
+    if (path === "test-reminder") {
+      db = await getDatabase().connect();
+      return json({ channel: await sendTest(db, actor) });
+    }
     if (path === "device") {
-      if (!actor.notify)
-        return json(
-          {
-            error:
-              "External reminders are limited to the first two administrators.",
-          },
-          403,
-        );
       let subscription;
       try {
         subscription = validateSubscription(body);

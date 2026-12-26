@@ -2,7 +2,7 @@ import { subscribeDevice } from "./subscribeDevice";
 import React, { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import App from "./App";
-import SignIn from "./SignIn";
+import Gate from "./gate/Gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -46,12 +46,31 @@ async function api(path, body) {
   return result;
 }
 export const registerDevice = (key) => subscribeDevice(key, api);
+const LOAD_LIMIT_MS = 30_000;
+const isOwnWorkspace = (workspace, session) =>
+  workspace.actor.email === session.user.email?.toLowerCase();
+
+/** A stuck request must end, or the lights would stay on with no way out. */
+function loadWorkspace() {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(Error("The shared records took too long. Try again later.")),
+      LOAD_LIMIT_MS,
+    );
+  });
+  return Promise.race([api("workspace"), limit]).finally(() =>
+    clearTimeout(timer),
+  );
+}
+
 export default function LiveWorkspace() {
   const [preview, setPreview] = useState(false),
     [sending, setSending] = useState(false);
   const [session, setSession] = useState(null),
     [workspace, setWorkspace] = useState(null),
     [message, setMessage] = useState(""),
+    [loadError, setLoadError] = useState(""),
     [boot, setBoot] = useState(true);
   useEffect(() => {
     let subscription;
@@ -70,60 +89,55 @@ export default function LiveWorkspace() {
   useEffect(() => {
     if (!session) return;
     let disposed = false;
-    api("workspace")
+    setMessage("");
+    setLoadError("");
+    loadWorkspace()
       .then((v) => {
-        if (!disposed) {
-          setWorkspace(v);
-          setMessage("");
-        }
+        if (disposed) return;
+        if (!isOwnWorkspace(v, session))
+          throw Error("This sign-in does not match the shared records.");
+        setWorkspace(v);
       })
       .catch((e) => {
-        if (!disposed) setMessage(e.message);
+        if (!disposed) setLoadError(e.message);
       });
     return () => {
       disposed = true;
     };
   }, [session?.user?.id]);
-  if (preview && !configured) return <App />;
   if (!configured)
     return (
-      <SignIn
+      <Gate
+        isReady={preview}
         title="Welcome to RentKeep"
         description="Shared sign-in is not set up yet. You can look around with made-up records on this device."
+        form={
+          <Button onClick={() => setPreview(true)}>
+            Explore fictional demo
+          </Button>
+        }
       >
-        <Button onClick={() => setPreview(true)}>Explore fictional demo</Button>
-      </SignIn>
+        <App />
+      </Gate>
     );
-  if (
-    workspace &&
-    session &&
-    workspace.actor.email === session.user.email?.toLowerCase()
-  )
-    return (
-      <App
-        key={session.user.id}
-        live={{
-          initial: workspace,
-          api,
-          signOut: () => auth().auth.signOut(),
-          registerDevice,
-        }}
-      />
-    );
+  const isReady = Boolean(
+    workspace && session && isOwnWorkspace(workspace, session),
+  );
   return (
-    <SignIn
-      title="Sign in"
+    <Gate
+      isReady={isReady}
+      isOpening={boot || Boolean(session && !loadError)}
+      title="Welcome back"
       description={
-        boot
-          ? "Opening your workspace…"
-          : session
-            ? "Opening shared records…"
-            : "Use your administrator email. We will send you a sign-in link."
+        session
+          ? "Your shared records could not be opened."
+          : "Use your administrator email. We will send you a sign-in link."
       }
-      message={message}
+      message={session ? loadError : message}
       messageRole="status"
-    >
-      {!boot && !session && (
+      form={session ? (
+        <Button onClick={() => auth().auth.signOut()}>Sign out</Button>
+      ) : (
         <form
           className="space-y-4"
           onSubmit={async (e) => {
@@ -158,9 +172,18 @@ export default function LiveWorkspace() {
           </Button>
         </form>
       )}
-      {session && (
-        <Button onClick={() => auth().auth.signOut()}>Sign out</Button>
+    >
+      {isReady && (
+        <App
+          key={session.user.id}
+          live={{
+            initial: workspace,
+            api,
+            signOut: () => auth().auth.signOut(),
+            registerDevice,
+          }}
+        />
       )}
-    </SignIn>
+    </Gate>
   );
 }

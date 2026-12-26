@@ -81,18 +81,9 @@
   z-index: 20;
 }
 .brand-name {
-  font-size: 23px;
+  font-size: 22px;
   letter-spacing: -1px;
   font-weight: 700;
-}
-.org-switch {
-  margin: 28px 0 32px;
-  border: 1px solid #e4e8e4;
-  border-radius: 9px;
-  padding: 11px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 .nav-item {
   display: flex;
@@ -122,12 +113,6 @@
 .nav-item svg {
   width: 18px;
   height: 18px;
-}
-.nav-caption {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-muted-foreground);
-  margin: 0 14px 15px;
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -206,9 +191,34 @@
 .attention-row:last-child {
   border-bottom: 0;
 }
+.brand-org {
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+.app-sidebar nav {
+  margin-top: 34px;
+}
 .avatar-fallback {
-  background: #edf2e9;
-  color: #47633b;
+  background: #dcebe0;
+  color: #22503b;
+  font-weight: 650;
+}
+.avatar-fallback.tone-1 {
+  background: #fbe7bd;
+  color: #6b4a08;
+}
+.avatar-fallback.tone-2 {
+  background: #d9e8f3;
+  color: #234e6b;
+}
+.avatar-fallback.tone-3 {
+  background: #f7ddd2;
+  color: #7a3320;
+}
+.avatar-fallback.tone-4 {
+  background: #e6dff1;
+  color: #4d3a73;
 }
 .quiet {
   font-size: 13px;
@@ -574,93 +584,8 @@
 .page-description {
   color: var(--color-muted-foreground);
 }
-.nav-caption {
-  color: var(--color-muted-foreground);
-}
 .footer-note {
   color: var(--color-muted-foreground);
-}
-.opening {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: #f5f8f2;
-  z-index: 100;
-}
-.opening-inner {
-  text-align: center;
-}
-.opening-mark {
-  width: 76px;
-  margin: auto auto 26px;
-  animation: mark-arrive 0.45s ease-out both;
-}
-.opening .roof-line {
-  stroke-dasharray: 180;
-  stroke-dashoffset: 0;
-  animation: roof-draw 0.7s ease-out both;
-}
-.opening-org {
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.23em;
-  color: var(--color-muted-foreground);
-}
-.opening h1 {
-  font-size: 40px;
-  line-height: 1.4;
-  letter-spacing: -0.065em;
-  font-weight: 700;
-}
-.opening h1 span {
-  color: #8ba879;
-}
-.opening-track {
-  width: 100px;
-  height: 3px;
-  background: #dbe6d3;
-  border-radius: 4px;
-  overflow: hidden;
-  margin: 20px auto 12px;
-}
-.opening-track:after {
-  content: "";
-  display: block;
-  width: 45%;
-  height: 100%;
-  background: #69885a;
-  animation: load-slide 1.1s ease-in-out infinite;
-}
-.opening-label {
-  font-size: 13px;
-  color: var(--color-muted-foreground);
-}
-@keyframes mark-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes roof-draw {
-  from {
-    stroke-dashoffset: 180;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes load-slide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(230%);
-  }
 }
 @media (hover: hover) {
   .nav-item {
@@ -709,5 +634,54 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Pages rise into place part by part. Under the opening door they wait. */
+.behind-door {
+  --arrival-delay: 0.85s;
+}
+.page-enter > * {
+  --step: 0;
+  animation: page-rise 0.4s
+    calc(var(--arrival-delay, 0s) + var(--step) * 55ms)
+    cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.page-enter > :nth-child(2) {
+  --step: 1;
+}
+.page-enter > :nth-child(3) {
+  --step: 2;
+}
+.page-enter > :nth-child(n + 4) {
+  --step: 3;
+}
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.nav-item:active,
+.mobile-nav button:active,
+.segmented button:active {
+  scale: 0.97;
+}
+.page-title,
+.section-title,
+.empty-title {
+  text-wrap: balance;
+}
+.page-description,
+.quiet,
+.form-note {
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: reduce) {
+  .behind-door {
+    --arrival-delay: 0s;
+  }
+  .page-enter > * {
+    animation: none;
   }
 }

@@ -34,6 +34,12 @@ export const initials = (name) =>
     .slice(0, 2)
     .join("");
 
+export const AVATAR_TONES = 5;
+/** The same person always gets the same colour. */
+export const avatarTone = (name) =>
+  [...name].reduce((sum, letter) => sum + letter.codePointAt(0), 0) %
+  AVATAR_TONES;
+
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

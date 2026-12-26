@@ -1,0 +1,32 @@
+/* Shared by the way in and the empty income card */
+.street {
+  --lit: #f0b541;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.street-window {
+  fill: #17392b;
+}
+.street-window.is-lit {
+  fill: var(--lit);
+}
+.street-door-panel {
+  transform-box: fill-box;
+  transform-origin: left;
+}
+@keyframes street-light {
+  to {
+    fill: var(--lit);
+  }
+}
+@keyframes street-door-wait {
+  to {
+    transform: scaleX(0.84);
+  }
+}
+@keyframes street-door-open {
+  to {
+    transform: scaleX(0.05);
+  }
+}
